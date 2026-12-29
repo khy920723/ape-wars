@@ -31,6 +31,7 @@
   "notice.short": "가상 자금으로 하는 모의투자 게임입니다 · 실시간 아님",
   "notice.terms": "약관·개인정보 안내",
   "notice.source": "시세 출처: 금융위원회 주식시세정보(공공데이터) · 2026-12-28 종가 기준",
+  "footer.adminExit": "관리자 로그인",
   "status.active": "진행 중",
   "status.scheduled": "예정",
   "status.closed": "마감",

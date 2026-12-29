@@ -51,7 +51,7 @@ export default function AdminLoginPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center p-4">
-      <form onSubmit={submit} className="pixel-panel w-full max-w-md space-y-4 p-5 sm:p-6">
+      <form onSubmit={submit} className="pixel-panel px-pop w-full max-w-md space-y-4 p-5 sm:p-6">
         <div className="flex flex-col items-center gap-2 text-center">
           <PackageAntLogo size={70} />
           <h1 className="font-display text-xl font-bold text-navy">개미대전 운영 관리자 로그인</h1>

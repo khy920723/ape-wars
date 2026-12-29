@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useMock } from '@/lib/mock/MockProvider';
 import { ToggleSwitch, useToast } from '@/components/ui';
 import { formatNumber } from '@/lib/i18n/I18nProvider';
+import { CountUp } from '@/components/Juice';
 import { CardIcon } from '@/components/PixelSprite';
 import { ACTION_LABELS, CARD_NAMES_KO } from '@/lib/adminLabels';
 import { MOCK_CARD_DAY, type CardCode, type League, type Member } from '@/lib/mock/data';
@@ -154,8 +155,8 @@ export default function AdminDashboardPage() {
               key={k}
               type="button"
               onClick={() => setPeriod(k)}
-              className={`min-h-[40px] border-2 border-[#3A2C18] px-3 text-xs font-bold ${
-                period === k ? 'bg-gold text-navy' : 'bg-[#FDF1D7] text-[#5A4A35]'
+              className={`pixel-btn pixel-btn-sm min-h-[40px] ${
+                period === k ? 'bg-gold text-navy' : 'pixel-btn-cream'
               }`}
             >
               {label}
@@ -174,7 +175,7 @@ export default function AdminDashboardPage() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-display font-bold text-navy">오늘 시세 수집 상태</span>
             <span
-              className={`pixel-badge ${
+              className={`pixel-badge px-badge-glint ${
                 lastFailed ? 'pixel-badge-red' : 'pixel-badge-green'
               }`}
             >
@@ -206,15 +207,21 @@ export default function AdminDashboardPage() {
           <div className="mt-2 grid grid-cols-3 gap-2 text-center">
             <div className="pixel-inset px-1 py-2">
               <div className="font-pixel text-[10px] text-[#6B5A42]">진행 중 리그</div>
-              <div className="font-display text-2xl font-bold text-navy">{metrics.active.length}</div>
+              <div className="font-display text-2xl font-bold text-navy">
+                <CountUp value={metrics.active.length} />
+              </div>
             </div>
             <div className="pixel-inset px-1 py-2">
               <div className="font-pixel text-[10px] text-[#6B5A42]">참가자(사람)</div>
-              <div className="font-display text-2xl font-bold text-navy">{metrics.humanCount}</div>
+              <div className="font-display text-2xl font-bold text-navy">
+                <CountUp value={metrics.humanCount} />
+              </div>
             </div>
             <div className="pixel-inset px-1 py-2">
               <div className="font-pixel text-[10px] text-[#6B5A42]">오늘 주문</div>
-              <div className="font-display text-2xl font-bold text-navy">{metrics.todayOrders}</div>
+              <div className="font-display text-2xl font-bold text-navy">
+                <CountUp value={metrics.todayOrders} />
+              </div>
             </div>
           </div>
         </section>
@@ -224,17 +231,21 @@ export default function AdminDashboardPage() {
           <div className="mt-2 grid grid-cols-3 gap-2 text-center">
             <div className="pixel-inset px-1 py-1.5">
               <div className="font-pixel text-[10px] text-[#6B5A42]">진행 중</div>
-              <div className="font-display text-xl font-bold text-up">{metrics.active.length}</div>
+              <div className="font-display text-xl font-bold text-up">
+                <CountUp value={metrics.active.length} />
+              </div>
             </div>
             <div className="pixel-inset px-1 py-1.5">
               <div className="font-pixel text-[10px] text-[#6B5A42]">시작 전</div>
               <div className="font-display text-xl font-bold text-[#8A6A1F]">
-                {metrics.scheduled.length}
+                <CountUp value={metrics.scheduled.length} />
               </div>
             </div>
             <div className="pixel-inset px-1 py-1.5">
               <div className="font-pixel text-[10px] text-[#6B5A42]">마감</div>
-              <div className="font-display text-xl font-bold text-navy">{metrics.closed.length}</div>
+              <div className="font-display text-xl font-bold text-navy">
+                <CountUp value={metrics.closed.length} />
+              </div>
             </div>
           </div>
           <div className="mt-2 text-xs text-[#3A2C18]">
@@ -252,7 +263,7 @@ export default function AdminDashboardPage() {
         <section className="pixel-panel p-4">
           <div className="font-display font-bold text-navy">🧹 데이터 정리</div>
           <div className="mt-2 text-sm text-[#3A2C18]">
-            7일 안 삭제 예정 리그 <b>{metrics.soon.length}</b>개
+            7일 안 삭제 예정 리그 <b><CountUp value={metrics.soon.length} /></b>개
             {metrics.soon.length > 0 && (
               <span className="ml-1 font-pixel text-[11px] text-[#8A3A1F]">
                 (가장 가까운 삭제일 {metrics.soon[0].date})
@@ -270,14 +281,15 @@ export default function AdminDashboardPage() {
           )}
           <div className="mt-1 text-xs text-[#5A4A35]">
             마지막 정리: {state.syncStats.lastPurgeAt.slice(0, 16).replace('T', ' ')} · 리그{' '}
-            {state.syncStats.lastPurgeLeagues} · 계정 {state.syncStats.lastPurgeUsers}
+            <CountUp value={state.syncStats.lastPurgeLeagues} /> · 계정{' '}
+            <CountUp value={state.syncStats.lastPurgeUsers} />
           </div>
           <div className="mt-2">
             <div className="flex items-center justify-between font-pixel text-[10px] text-[#5A4A35]">
               <span>DB 사용량</span>
               <span>
                 {state.syncStats.dbUsedMb}MB / {state.syncStats.dbLimitMb}MB (
-                {metrics.dbPct.toFixed(1)}%)
+                <CountUp value={metrics.dbPct} decimals={1} suffix="%" />)
               </span>
             </div>
             <div className="mt-1 h-3 w-full border-2 border-[#3A2C18] bg-[#FDF1D7]">
@@ -298,19 +310,19 @@ export default function AdminDashboardPage() {
             <div className="pixel-inset px-1 py-1.5">
               <div className="font-pixel text-[10px] text-[#6B5A42]">신규 가입</div>
               <div className="font-display text-xl font-bold text-navy">
-                {state.syncStats.dailyMetrics.newUsers}
+                <CountUp value={state.syncStats.dailyMetrics.newUsers} />
               </div>
             </div>
             <div className="pixel-inset px-1 py-1.5">
               <div className="font-pixel text-[10px] text-[#6B5A42]">복구 코드 연결</div>
               <div className="font-display text-xl font-bold text-navy">
-                {state.syncStats.dailyMetrics.deviceLinks}
+                <CountUp value={state.syncStats.dailyMetrics.deviceLinks} />
               </div>
             </div>
           </div>
           <div className="mt-1.5 font-pixel text-[10px] text-[#5A4A35]">
-            연결 실패 {state.syncStats.dailyMetrics.linkFailures} · 차단{' '}
-            {state.syncStats.dailyMetrics.linkBlocks}
+            연결 실패 <CountUp value={state.syncStats.dailyMetrics.linkFailures} /> · 차단{' '}
+            <CountUp value={state.syncStats.dailyMetrics.linkBlocks} />
           </div>
           <div className="mt-1 font-pixel text-[10px] text-[#6B5A42]">
             기준일 {state.syncStats.dailyMetrics.metricDate} · 봇 제외
@@ -350,7 +362,7 @@ export default function AdminDashboardPage() {
                     </td>
                     <td className="px-2 py-1.5 text-center">
                       <span
-                        className={`pixel-badge ${
+                        className={`pixel-badge px-badge-glint ${
                           row.isEnabled ? 'pixel-badge-green' : 'pixel-badge-cream'
                         }`}
                       >
@@ -358,20 +370,30 @@ export default function AdminDashboardPage() {
                       </span>
                     </td>
                     <td className="px-2 py-1.5 text-right">{row.probability}%</td>
-                    <td className="px-2 py-1.5 text-right">{row.count}</td>
-                    <td className="px-2 py-1.5 text-right font-bold">
-                      {row.actualPct.toFixed(1)}%
+                    <td className="px-2 py-1.5 text-right">
+                      <CountUp value={row.count} />
                     </td>
-                    <td className="px-2 py-1.5 text-right">{row.usedCount}</td>
+                    <td className="px-2 py-1.5 text-right font-bold">
+                      <CountUp value={row.actualPct} decimals={1} suffix="%" />
+                    </td>
+                    <td className="px-2 py-1.5 text-right">
+                      <CountUp value={row.usedCount} />
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-3 font-pixel text-[11px] text-[#5A4A35]">
-            <span>표본 수: {metrics.cs.totalDraws}회 (예시 집계)</span>
             <span>
-              방패로 막힌 비율: <b>{metrics.shieldBlockPct.toFixed(1)}%</b> (
+              표본 수: <CountUp value={metrics.cs.totalDraws} />회 (예시 집계)
+            </span>
+            <span>
+              방패로 막힌 비율:{' '}
+              <b>
+                <CountUp value={metrics.shieldBlockPct} decimals={1} suffix="%" />
+              </b>{' '}
+              (
               {metrics.cs.shieldBlocked}/{metrics.cs.attacksTotal})
             </span>
             <span>봇 포함 뽑기 · 사람 사용 기준</span>
@@ -384,7 +406,10 @@ export default function AdminDashboardPage() {
             <div className="font-display font-bold text-navy">🤖 봇 운영</div>
             <div className="mt-2 flex flex-wrap gap-2 text-sm">
               <span className="pixel-chip bg-cream">
-                진행 중 리그 봇 <b>{metrics.activeBots.length}</b>
+                진행 중 리그 봇{' '}
+                <b>
+                  <CountUp value={metrics.activeBots.length} />
+                </b>
               </span>
               <span className="pixel-chip bg-cream">
                 어제 봇 매매 실패 <b>0</b>
@@ -403,9 +428,15 @@ export default function AdminDashboardPage() {
                   <div key={key} className="pixel-inset px-1 py-1.5">
                     <div className="font-pixel text-[10px] text-[#6B5A42]">{label}</div>
                     <div className="font-display text-lg font-bold text-navy">
-                      {agg.count > 0 ? `${(agg.sum / agg.count).toFixed(2)}%` : '—'}
+                      {agg.count > 0 ? (
+                        <CountUp value={agg.sum / agg.count} decimals={2} suffix="%" />
+                      ) : (
+                        '—'
+                      )}
                     </div>
-                    <div className="font-pixel text-[9px] text-[#6B5A42]">{agg.count}명</div>
+                    <div className="font-pixel text-[9px] text-[#6B5A42]">
+                      <CountUp value={agg.count} />명
+                    </div>
                   </div>
                 );
               })}
@@ -438,14 +469,14 @@ export default function AdminDashboardPage() {
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-2 font-pixel text-[11px]">
               <span
-                className={`pixel-badge ${
+                className={`pixel-badge px-badge-glint ${
                   state.admin.allowLeagueCreation ? 'pixel-badge-green' : 'pixel-badge-red'
                 }`}
               >
                 현재: {state.admin.allowLeagueCreation ? '방 생성 허용' : '방 생성 금지'}
               </span>
-              <span className="pixel-badge pixel-badge-cream">
-                거래정지 종목 {suspendedCount}개
+              <span className="pixel-badge pixel-badge-cream px-badge-glint">
+                거래정지 종목 <CountUp value={suspendedCount} />개
               </span>
             </div>
             <div className="mt-2 flex flex-wrap gap-2">

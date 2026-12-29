@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useMock } from '@/lib/mock/MockProvider';
 import { Modal, useToast } from '@/components/ui';
 import { ACTION_LABELS } from '@/lib/adminLabels';
+import { CountUp } from '@/components/Juice';
 
 type ModalState = { type: 'close' | 'delete'; leagueId: string; leagueName: string } | null;
 
@@ -71,7 +72,7 @@ export default function AdminLeaguesPage() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="font-display text-xl font-bold text-navy">🏁 리그 관리</h1>
         <span className="font-pixel text-[11px] text-[#6B5A42]">
-          남은 방 {state.leagues.length}개 · 강제 중지·삭제는 사유 필수(D-056·D-084)
+          남은 방 <CountUp value={state.leagues.length} />개 · 강제 중지·삭제는 사유 필수(D-056·D-084)
         </span>
       </div>
 
@@ -119,7 +120,7 @@ export default function AdminLeaguesPage() {
                     </td>
                     <td className="px-2 py-2">{owner?.nickname ?? league.ownerId}</td>
                     <td className="px-2 py-2">
-                      <span className={`pixel-badge ${statusBadge}`}>
+                      <span className={`pixel-badge px-badge-glint ${statusBadge}`}>
                         {league.status === 'active'
                           ? '진행 중'
                           : league.status === 'scheduled'
@@ -130,7 +131,7 @@ export default function AdminLeaguesPage() {
                         <div className="mt-1 font-pixel text-[10px] text-[#5A4A35]">
                           {closedLabel}
                           {league.forceClosed && (
-                            <span className="ml-1 pixel-badge pixel-badge-gold text-[9px]">
+                            <span className="ml-1 pixel-badge pixel-badge-gold px-badge-glint text-[9px]">
                               삭제 가능
                             </span>
                           )}
@@ -138,7 +139,8 @@ export default function AdminLeaguesPage() {
                       )}
                     </td>
                     <td className="px-2 py-2 font-pixel text-[11px]">
-                      사람 {humans} · 봇 {bots} ({members.length}/6)
+                      사람 <CountUp value={humans} /> · 봇 <CountUp value={bots} /> (
+                      <CountUp value={members.length} />/6)
                     </td>
                     <td className="px-2 py-2">
                       {league.leagueType === 'live' ? '일반' : '타임머신'}

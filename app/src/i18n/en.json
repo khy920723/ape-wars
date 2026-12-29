@@ -31,6 +31,7 @@
   "notice.short": "Mock investing game with virtual cash · Not real-time",
   "notice.terms": "Terms & Privacy",
   "notice.source": "Price source: FSC Stock Price Information (public data) · Close of 2026-12-28",
+  "footer.adminExit": "Admin login",
   "status.active": "Active",
   "status.scheduled": "Scheduled",
   "status.closed": "Closed",

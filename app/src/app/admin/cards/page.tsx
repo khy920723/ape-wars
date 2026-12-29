@@ -6,6 +6,7 @@ import { ToggleSwitch, useToast } from '@/components/ui';
 import { CardIcon } from '@/components/PixelSprite';
 import { CARD_NAMES_KO } from '@/lib/adminLabels';
 import { CARD_CODES, type CardType } from '@/lib/mock/data';
+import { CountUp } from '@/components/Juice';
 
 const DEFAULT_PROBS: Record<string, number> = {
   order_block: 15,
@@ -83,7 +84,7 @@ export default function AdminCardsPage() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="font-display text-xl font-bold text-navy">🃏 카드 확률 설정 (B12)</h1>
         <span className="font-pixel text-[11px] text-[#6B5A42]">
-          저장된 ON 합계 {savedSum}% · 카드 6종
+          저장된 ON 합계 <CountUp value={savedSum} suffix="%" /> · 카드 6종
         </span>
       </div>
 

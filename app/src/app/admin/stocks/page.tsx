@@ -4,6 +4,7 @@ import React from 'react';
 import { useMock } from '@/lib/mock/MockProvider';
 import { ToggleSwitch, useToast } from '@/components/ui';
 import { formatNumber } from '@/lib/i18n/I18nProvider';
+import { CountUp } from '@/components/Juice';
 
 const formatWon = (n: number) => `${formatNumber(n)}원`;
 
@@ -23,7 +24,11 @@ export default function AdminStocksPage() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="font-display text-xl font-bold text-navy">📈 종목·거래정지</h1>
         <span className="pixel-chip bg-cream">
-          거래정지 <b className="text-up">{suspendedCount}</b> / {state.stocks.length}종목
+          거래정지{' '}
+          <b className="text-up">
+            <CountUp value={suspendedCount} />
+          </b>{' '}
+          / <CountUp value={state.stocks.length} />종목
         </span>
       </div>
 
@@ -85,7 +90,7 @@ export default function AdminStocksPage() {
                         label={`${stock.name} 거래정지`}
                       />
                       <span
-                        className={`pixel-badge ${
+                        className={`pixel-badge px-badge-glint ${
                           stock.isSuspended ? 'pixel-badge-red' : 'pixel-badge-green'
                         }`}
                       >
@@ -136,7 +141,7 @@ export default function AdminStocksPage() {
                     <td className="px-2 py-1.5 text-center font-pixel text-[11px]">{log.basDt}</td>
                     <td className="px-2 py-1.5 text-center">
                       <span
-                        className={`pixel-badge ${
+                        className={`pixel-badge px-badge-glint ${
                           log.status === 'success'
                             ? 'pixel-badge-green'
                             : log.status === 'no_new_data'
@@ -147,7 +152,9 @@ export default function AdminStocksPage() {
                         {log.status}
                       </span>
                     </td>
-                    <td className="px-2 py-1.5 text-right">{log.rowCount}</td>
+                    <td className="px-2 py-1.5 text-right">
+                      <CountUp value={log.rowCount} />
+                    </td>
                     <td className="px-2 py-1.5 text-xs">{log.message}</td>
                     <td className="px-2 py-1.5 text-center font-pixel text-[11px]">{log.runBy}</td>
                   </tr>

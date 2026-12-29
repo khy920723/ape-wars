@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { useI18n } from '@/lib/i18n/I18nProvider';
+import { useI18n, formatNumber } from '@/lib/i18n/I18nProvider';
 import { ANT_COLORS, ANT_MASCOT, AntAvatar, PixelSprite } from '@/components/PixelSprite';
 import { BASE_DATE, STOCKS } from '@/lib/mock/data';
 
@@ -145,6 +145,29 @@ export function useCountUp(value: number, duration = 650) {
   }, [value, duration]);
 
   return display;
+}
+
+export function CountUp({
+  value,
+  className = '',
+  duration = 650,
+  decimals = 0,
+  suffix = '',
+}: {
+  value: number;
+  className?: string;
+  duration?: number;
+  decimals?: number;
+  suffix?: string;
+}) {
+  const n = useCountUp(value, duration);
+  const text = decimals > 0 ? n.toFixed(decimals) : formatNumber(Math.round(n));
+  return (
+    <span className={className}>
+      {text}
+      {suffix}
+    </span>
+  );
 }
 
 export function CountUpWon({
