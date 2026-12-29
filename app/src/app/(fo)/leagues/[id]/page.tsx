@@ -84,11 +84,29 @@ export default function LeagueDetailPage() {
   const deleted = state.deletedLeagueIds.includes(leagueId);
   const league = getLeague(leagueId);
 
+  const leagueStatus = league?.status;
+  const leagueType = league?.leagueType;
+
   useEffect(() => {
-    if (hydrated && league && league.status === 'active') {
-      void ensureCards(leagueId);
+    if (!hydrated || leagueStatus !== 'active') return undefined;
+    if (isLive && leagueType === 'time_machine') {
+      // 타임머신: advance_tm(리그 행 FOR UPDATE)이 끝난 뒤 카드 배분을 요청해 draw_cards와의 교착을 막는다
+      let cancelled = false;
+      (async () => {
+        try {
+          await advanceTm(leagueId);
+        } finally {
+          if (!cancelled) await ensureCards(leagueId);
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
     }
-  }, [hydrated, league, leagueId, ensureCards, currentUser.id]);
+    void ensureCards(leagueId);
+    return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, leagueId, leagueStatus, leagueType, ensureCards, currentUser.id, isLive, advanceTm]);
 
   // 타임머신: 화면 진입·가상 날짜 진행 시 advance_tm으로 봇 매매·카드·자동 마감을 반영
   useEffect(() => {

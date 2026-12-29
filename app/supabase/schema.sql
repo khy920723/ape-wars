@@ -1636,7 +1636,9 @@ begin
   if v_member.id is null then
     raise exception using errcode = 'P0001', message = 'err.db.not_in_league';
   end if;
-  select * into v_l from leagues l where l.id = p_league_id;
+  -- advance_tm(리그 행 FOR UPDATE)과 같은 순서로 리그 행 FOR SHARE를 먼저 잡아 직렬화한다.
+  -- (봇 use_card의 대상 참가 행 잠금 × card_draws FK의 leagues KEY SHARE 잠금 교착 방지)
+  select * into v_l from leagues l where l.id = p_league_id for share;
   if v_l.id is null then
     raise exception using errcode = 'P0001', message = 'err.db.league_not_found';
   end if;
@@ -1691,7 +1693,8 @@ begin
   if v_member.id is null then
     raise exception using errcode = 'P0001', message = 'err.db.not_in_league';
   end if;
-  select * into v_l from leagues l where l.id = p_league_id;
+  -- advance_tm(리그 행 FOR UPDATE)과 같은 순서로 리그 행 FOR SHARE를 먼저 잡아 직렬화한다.
+  select * into v_l from leagues l where l.id = p_league_id for share;
   if v_l.id is null then
     raise exception using errcode = 'P0001', message = 'err.db.league_not_found';
   end if;
