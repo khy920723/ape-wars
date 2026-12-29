@@ -9,7 +9,7 @@ import { CountUp } from '@/components/Juice';
 const formatWon = (n: number) => `${formatNumber(n)}원`;
 
 export default function AdminStocksPage() {
-  const { state, hydrated, getTheme, toggleStockSuspend } = useMock();
+  const { state, hydrated, isLive, adminDashboard, getTheme, toggleStockSuspend } = useMock();
   const { showToast } = useToast();
 
   if (!hydrated) {
@@ -17,7 +17,17 @@ export default function AdminStocksPage() {
   }
 
   const suspendedCount = state.stocks.filter((s) => s.isSuspended).length;
-  const logs = [...state.admin.syncLogs].sort((a, b) => (a.runAt < b.runAt ? 1 : -1)).slice(0, 10);
+  const logs = isLive
+    ? (adminDashboard?.priceSync.recent ?? []).slice(0, 10).map((l) => ({
+        id: l.id,
+        runAt: l.runAt,
+        basDt: l.basDt ?? '—',
+        status: l.status,
+        rowCount: l.rowCount,
+        message: l.message,
+        runBy: 'cron',
+      }))
+    : [...state.admin.syncLogs].sort((a, b) => (a.runAt < b.runAt ? 1 : -1)).slice(0, 10);
 
   return (
     <div className="space-y-4">

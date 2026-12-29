@@ -11,6 +11,7 @@ import React, {
 } from 'react';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
 import { useLiveBackend } from '@/lib/supabase/live';
+import type { AdminDashboardData, AdminRange } from '@/lib/admin/dashboard';
 import {
   AdminAction,
   AdminActionType,
@@ -229,6 +230,9 @@ export interface MockContextValue {
   startTmLeague: (leagueId: string) => Promise<{ ok: boolean; error?: SimpleError }>;
   advanceTm: (leagueId: string) => Promise<{ ok: boolean; error?: SimpleError }>;
   addBots: (leagueId: string, count?: number) => Promise<{ ok: boolean; added?: number; error?: SimpleError }>;
+  /** BO 운영 대시보드 실데이터(/api/admin/dashboard). 실연동에서만 채워지고 목업은 null */
+  adminDashboard: AdminDashboardData | null;
+  loadAdminDashboard: (range?: AdminRange) => Promise<void>;
   adminLogin: (password: string, actor: string) => Promise<AdminLoginResult>;
   adminLogout: () => Promise<void>;
   toggleAllowLeagueCreation: () => Promise<void>;
@@ -1596,6 +1600,8 @@ export function MockProvider({ children }: { children: React.ReactNode }) {
     startTmLeague: async () => ({ ok: true }),
     advanceTm: async () => ({ ok: true }),
     addBots: async (leagueId, count) => addBots(leagueId, count),
+    adminDashboard: null,
+    loadAdminDashboard: async () => undefined,
     adminLogin: async (password, actor) => adminLogin(password, actor),
     adminLogout: async () => adminLogout(),
     toggleAllowLeagueCreation: async () => toggleAllowLeagueCreation(),

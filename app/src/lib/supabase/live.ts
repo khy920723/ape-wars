@@ -51,6 +51,7 @@ import {
 } from '@/lib/mock/data';
 import { getSupabaseBrowserClient } from './client';
 import * as db from './db';
+import type { AdminDashboardData, AdminRange } from '@/lib/admin/dashboard';
 
 /* ------------------------------------------------------------------ */
 /* 빈 상태 · 유틸                                                       */
@@ -331,6 +332,10 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
   const [hydrated, setHydrated] = useState(false);
   const [adminSession, setAdminSession] = useState<AdminSession | null>(null);
   const [adminReady, setAdminReady] = useState(false);
+  // BO 운영 대시보드 실데이터(/api/admin/dashboard) — adminSession이 있을 때만 불러온다
+  const [adminDashboard, setAdminDashboard] = useState<AdminDashboardData | null>(null);
+  const adminRangeRef = useRef<AdminRange>('today');
+  const adminDashSeqRef = useRef(0);
   const [liveError, setLiveError] = useState<string | null>(null);
   const sbRef = useRef<SupabaseClient | null>(null);
   const ensuredRef = useRef<Set<string>>(new Set());
@@ -844,6 +849,32 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
       cancelled = true;
     };
   }, [enabled, pathname]);
+
+  // BO 대시보드: 세션 쿠키가 있는 /admin* 화면에서 실데이터를 불러온다(미인증 401이면 비어 있음)
+  const loadAdminDashboard = useCallback(
+    async (range: AdminRange = adminRangeRef.current) => {
+      if (!enabled) return;
+      adminRangeRef.current = range;
+      const seq = ++adminDashSeqRef.current;
+      try {
+        const res = await fetch(`/api/admin/dashboard?range=${range}`, { cache: 'no-store' });
+        const json = (await res.json().catch(() => null)) as
+          | { ok?: boolean; data?: AdminDashboardData }
+          | null;
+        if (seq !== adminDashSeqRef.current) return;
+        if (res.ok && json?.ok && json.data) setAdminDashboard(json.data);
+      } catch {
+        // 대시보드 적재 실패는 다른 화면을 막지 않는다
+      }
+    },
+    [enabled],
+  );
+
+  useEffect(() => {
+    if (!enabled || !adminSession) return;
+    if (!pathname.startsWith('/admin') || pathname === '/admin/login') return;
+    void loadAdminDashboard(adminRangeRef.current);
+  }, [enabled, adminSession, pathname, loadAdminDashboard]);
 
   // 경로 이동·탭 복귀 시 최신 상태를 다시 불러온다(기기 연결 변경·가상 날짜·랭킹 반영)
   const prevPathRef = useRef(pathname);
@@ -1575,6 +1606,8 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
     } catch {
       // 무시
     }
+    adminDashSeqRef.current += 1;
+    setAdminDashboard(null);
     setAdminSession(null);
   }, []);
 
@@ -1591,12 +1624,15 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
           | null;
         if (!json?.ok) return { ok: false, error: json?.error ?? 'failed' };
         await loadFromDb({ catalog: true });
+        if (pathname.startsWith('/admin') && pathname !== '/admin/login') {
+          await loadAdminDashboard();
+        }
         return { ok: true };
       } catch {
         return { ok: false, error: 'failed' };
       }
     },
-    [loadFromDb],
+    [loadFromDb, loadAdminDashboard, pathname],
   );
 
   const toggleAllowLeagueCreation = useCallback(async () => {
@@ -1724,6 +1760,8 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
       startTmLeague,
       advanceTm,
       addBots,
+      adminDashboard,
+      loadAdminDashboard,
       adminLogin,
       adminLogout,
       toggleAllowLeagueCreation,
@@ -1771,6 +1809,8 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
     startTmLeague,
     advanceTm,
     addBots,
+    adminDashboard,
+    loadAdminDashboard,
     adminLogin,
     adminLogout,
     toggleAllowLeagueCreation,

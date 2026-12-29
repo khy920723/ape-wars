@@ -12,6 +12,8 @@ export default function AdminLeaguesPage() {
   const {
     state,
     hydrated,
+    isLive,
+    adminDashboard,
     getUser,
     getMembers,
     forceCloseLeague,
@@ -25,6 +27,44 @@ export default function AdminLeaguesPage() {
   if (!hydrated) {
     return <div className="pixel-panel p-8 text-center font-pixel text-sm">불러오는 중...</div>;
   }
+
+  // 실연동: /api/admin/dashboard가 내려준 전체 리그 목록·개입 기록을 쓴다(service_role 조회)
+  const leagueRows = isLive
+    ? (adminDashboard?.leaguesList ?? []).map((l) => ({
+        id: l.id,
+        name: l.name,
+        inviteCode: l.inviteCode,
+        ownerLabel: l.ownerNickname || l.ownerId,
+        status: l.status,
+        closedReason: l.closedReason,
+        forceClosed: l.forceClosed,
+        createdAt: l.createdAt,
+        humans: l.humans,
+        bots: l.bots,
+        total: l.humans + l.bots,
+        leagueType: l.leagueType,
+      }))
+    : state.leagues.map((league) => {
+        const members = getMembers(league.id);
+        const owner = getUser(league.ownerId);
+        const humans = members.filter((m) => !getUser(m.userId)?.isBot).length;
+        const bots = members.length - humans;
+        return {
+          id: league.id,
+          name: league.name,
+          inviteCode: league.inviteCode,
+          ownerLabel: owner?.nickname ?? league.ownerId,
+          status: league.status,
+          closedReason: league.closedReason ?? null,
+          forceClosed: !!league.forceClosed,
+          createdAt: league.createdAt,
+          humans,
+          bots,
+          total: members.length,
+          leagueType: league.leagueType,
+        };
+      });
+  const actionRows = isLive ? adminDashboard?.actions ?? [] : state.admin.actions;
 
   const openModal = (type: 'close' | 'delete', leagueId: string, leagueName: string) => {
     setModal({ type, leagueId, leagueName });
@@ -72,7 +112,7 @@ export default function AdminLeaguesPage() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="font-display text-xl font-bold text-navy">🏁 리그 관리</h1>
         <span className="font-pixel text-[11px] text-[#6B5A42]">
-          남은 방 <CountUp value={state.leagues.length} />개 · 강제 중지·삭제는 사유 필수(D-056·D-084)
+          남은 방 <CountUp value={leagueRows.length} />개 · 강제 중지·삭제는 사유 필수(D-056·D-084)
         </span>
       </div>
 
@@ -92,11 +132,7 @@ export default function AdminLeaguesPage() {
               </tr>
             </thead>
             <tbody>
-              {state.leagues.map((league) => {
-                const members = getMembers(league.id);
-                const owner = getUser(league.ownerId);
-                const humans = members.filter((m) => !getUser(m.userId)?.isBot).length;
-                const bots = members.length - humans;
+              {leagueRows.map((league) => {
                 const statusBadge =
                   league.status === 'active'
                     ? 'pixel-badge-red'
@@ -118,7 +154,7 @@ export default function AdminLeaguesPage() {
                         코드 {league.inviteCode} · {league.id}
                       </div>
                     </td>
-                    <td className="px-2 py-2">{owner?.nickname ?? league.ownerId}</td>
+                    <td className="px-2 py-2">{league.ownerLabel}</td>
                     <td className="px-2 py-2">
                       <span className={`pixel-badge px-badge-glint ${statusBadge}`}>
                         {league.status === 'active'
@@ -139,8 +175,8 @@ export default function AdminLeaguesPage() {
                       )}
                     </td>
                     <td className="px-2 py-2 font-pixel text-[11px]">
-                      사람 <CountUp value={humans} /> · 봇 <CountUp value={bots} /> (
-                      <CountUp value={members.length} />/6)
+                      사람 <CountUp value={league.humans} /> · 봇 <CountUp value={league.bots} /> (
+                      <CountUp value={league.total} />/6)
                     </td>
                     <td className="px-2 py-2">
                       {league.leagueType === 'live' ? '일반' : '타임머신'}
@@ -184,7 +220,7 @@ export default function AdminLeaguesPage() {
                   </tr>
                 );
               })}
-              {state.leagues.length === 0 && (
+              {leagueRows.length === 0 && (
                 <tr>
                   <td colSpan={7} className="px-3 py-8 text-center text-sm text-[#5A4A35]">
                     남은 리그가 없어요.
@@ -211,7 +247,7 @@ export default function AdminLeaguesPage() {
               </tr>
             </thead>
             <tbody>
-              {state.admin.actions.slice(0, 30).map((a) => (
+              {actionRows.slice(0, 30).map((a) => (
                 <tr key={a.id} className="border-b-2 border-dashed border-[#D8C79E]">
                   <td className="px-2 py-1.5 font-pixel text-[11px] text-[#5A4A35]">
                     {a.createdAt.slice(0, 16).replace('T', ' ')}

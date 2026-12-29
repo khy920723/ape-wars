@@ -4,11 +4,18 @@ import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useMock } from '@/lib/mock/MockProvider';
 import { ToggleSwitch, useToast } from '@/components/ui';
-import { formatNumber } from '@/lib/i18n/I18nProvider';
 import { CountUp } from '@/components/Juice';
 import { CardIcon } from '@/components/PixelSprite';
 import { ACTION_LABELS, CARD_NAMES_KO } from '@/lib/adminLabels';
-import { MOCK_CARD_DAY, type CardCode, type League, type Member } from '@/lib/mock/data';
+import {
+  CARD_CODES,
+  MOCK_CARD_DAY,
+  type CardCode,
+  type CardType,
+  type League,
+  type Member,
+} from '@/lib/mock/data';
+import type { AdminDashboardData, AdminRange } from '@/lib/admin/dashboard';
 
 const MOCK_TODAY = '2026-12-29';
 
@@ -26,12 +33,229 @@ function purgeDateOf(l: League): string | null {
   return null;
 }
 
-export default function AdminDashboardPage() {
-  const { state, hydrated, toggleAllowLeagueCreation, getRanking, getMembers } = useMock();
-  const { showToast } = useToast();
-  const [period, setPeriod] = useState<'today' | '7d' | 'all'>('today');
+interface DashSyncLog {
+  id: string;
+  runAt: string;
+  basDt: string | null;
+  status: 'success' | 'no_new_data' | 'error';
+  rowCount: number;
+  message: string;
+}
 
-  const metrics = useMemo(() => {
+interface DashCardRow {
+  code: CardCode;
+  probability: number;
+  isEnabled: boolean;
+  count: number;
+  usedCount: number;
+  actualPct: number;
+}
+
+interface DashMetrics {
+  activeCount: number;
+  scheduledCount: number;
+  closedCount: number;
+  liveCount: number;
+  tmCount: number;
+  themeCounts: { name: string; count: number }[];
+  humanCount: number;
+  todayOrders: number;
+  lastRun: DashSyncLog | null;
+  lastSuccess: DashSyncLog | null;
+  logs: DashSyncLog[];
+  cardRows: DashCardRow[];
+  totalDraws: number;
+  shieldBlocked: number;
+  attacksTotal: number;
+  shieldBlockPct: number;
+  soon: { league: { id: string; name: string }; date: string }[];
+  lastPurgeAt: string;
+  lastPurgeLeagues: number;
+  lastPurgeUsers: number;
+  dbUsedMb: number;
+  dbLimitMb: number;
+  dbPct: number;
+  dbColor: string;
+  accounts: {
+    metricDate: string;
+    newUsers: number;
+    deviceLinks: number;
+    linkFailures: number;
+    linkBlocks: number;
+  };
+  activeBots: number;
+  botRunsYesterday: number;
+  botStrategyAvg: Record<'random' | 'trend' | 'hold', { sum: number; count: number }>;
+  actions: AdminDashboardData['actions'];
+}
+
+function dbColorOf(pct: number): string {
+  return pct >= 90 ? '#E53935' : pct >= 80 ? '#F5C542' : '#2E7D32';
+}
+
+/** 실연동: /api/admin/dashboard 응답(admin_dashboard RPC + service_role 조회)을 화면 지표로 변환 */
+function buildLiveMetrics(dash: AdminDashboardData | null, cardTypes: CardType[]): DashMetrics {
+  if (!dash) {
+    return {
+      activeCount: 0,
+      scheduledCount: 0,
+      closedCount: 0,
+      liveCount: 0,
+      tmCount: 0,
+      themeCounts: [],
+      humanCount: 0,
+      todayOrders: 0,
+      lastRun: null,
+      lastSuccess: null,
+      logs: [],
+      cardRows: [],
+      totalDraws: 0,
+      shieldBlocked: 0,
+      attacksTotal: 0,
+      shieldBlockPct: 0,
+      soon: [],
+      lastPurgeAt: '',
+      lastPurgeLeagues: 0,
+      lastPurgeUsers: 0,
+      dbUsedMb: 0,
+      dbLimitMb: 500,
+      dbPct: 0,
+      dbColor: dbColorOf(0),
+      accounts: {
+        metricDate: '',
+        newUsers: 0,
+        deviceLinks: 0,
+        linkFailures: 0,
+        linkBlocks: 0,
+      },
+      activeBots: 0,
+      botRunsYesterday: 0,
+      botStrategyAvg: {
+        random: { sum: 0, count: 0 },
+        trend: { sum: 0, count: 0 },
+        hold: { sum: 0, count: 0 },
+      },
+      actions: [],
+    };
+  }
+
+  const logs: DashSyncLog[] = dash.priceSync.recent.map((l) => ({
+    id: l.id,
+    runAt: l.runAt,
+    basDt: l.basDt,
+    status: l.status,
+    rowCount: l.rowCount,
+    message: l.message,
+  }));
+  const lastRun = logs[0] ?? null;
+  const lastSuccess =
+    dash.priceSync.lastSuccess != null
+      ? {
+          id: dash.priceSync.lastSuccess.id,
+          runAt: dash.priceSync.lastSuccess.runAt,
+          basDt: dash.priceSync.lastSuccess.basDt,
+          status: dash.priceSync.lastSuccess.status,
+          rowCount: dash.priceSync.lastSuccess.rowCount,
+          message: dash.priceSync.lastSuccess.message,
+        }
+      : logs.find((l) => l.status === 'success') ?? null;
+
+  const totalDraws = dash.cards.drawn;
+  const byCode = new Map(dash.cards.byCard.map((c) => [c.code, c]));
+  const cardSource: { code: CardCode; probability: number; isEnabled: boolean }[] =
+    cardTypes.length > 0
+      ? cardTypes.map((c) => ({ code: c.code, probability: c.probability, isEnabled: c.isEnabled }))
+      : CARD_CODES.map((code) => ({ code, probability: 0, isEnabled: false }));
+  const cardRows: DashCardRow[] = cardSource.map((ct) => {
+    const row = byCode.get(ct.code);
+    const count = row?.drawn ?? 0;
+    return {
+      code: ct.code,
+      probability: ct.probability,
+      isEnabled: ct.isEnabled,
+      count,
+      usedCount: row?.used ?? 0,
+      actualPct: totalDraws > 0 ? (count / totalDraws) * 100 : 0,
+    };
+  });
+
+  const shieldBlocked = dash.cards.blocked;
+  const attacksTotal = dash.cards.attacksTotal;
+  const shieldBlockPct = attacksTotal > 0 ? (shieldBlocked / attacksTotal) * 100 : 0;
+
+  const dbUsedMb = Math.round((dash.cleanup.dbSizeBytes / 1048576) * 10) / 10;
+  const dbLimitMb = Math.round(dash.cleanup.dbLimitBytes / 1048576) || 500;
+  const dbPct = dbLimitMb > 0 ? (dbUsedMb / dbLimitMb) * 100 : 0;
+
+  const latestDaily = dash.accounts.dailyMetrics[0];
+  const botStrategyAvg: Record<'random' | 'trend' | 'hold', { sum: number; count: number }> = {
+    random: { sum: 0, count: 0 },
+    trend: { sum: 0, count: 0 },
+    hold: { sum: 0, count: 0 },
+  };
+  for (const b of dash.bots.avgReturnByStrategy) {
+    // DB bot_strategy='momentum'은 앱 표시 'trend'(추세형)에 대응
+    const key = b.strategy === 'momentum' ? 'trend' : b.strategy;
+    if (key === 'random' || key === 'trend' || key === 'hold') {
+      botStrategyAvg[key].sum += b.avgReturn;
+      botStrategyAvg[key].count += 1;
+    }
+  }
+
+  return {
+    activeCount: dash.leagues.active,
+    scheduledCount: dash.leagues.scheduled,
+    closedCount: dash.leagues.closed,
+    liveCount: dash.leagues.live,
+    tmCount: dash.leagues.timeMachine,
+    themeCounts: dash.leagues.byTheme.map((t) => ({ name: t.theme, count: t.leagues })),
+    humanCount: dash.participants.people,
+    todayOrders: dash.participants.orders,
+    lastRun,
+    lastSuccess,
+    logs,
+    cardRows,
+    totalDraws,
+    shieldBlocked,
+    attacksTotal,
+    shieldBlockPct,
+    soon: dash.purgeSoon.map((x) => ({ league: { id: x.id, name: x.name }, date: x.date })),
+    lastPurgeAt: dash.cleanup.lastPurge?.ranAt ?? '',
+    lastPurgeLeagues: dash.cleanup.lastPurge?.leaguesDeleted ?? 0,
+    lastPurgeUsers: dash.cleanup.lastPurge?.usersDeleted ?? 0,
+    dbUsedMb,
+    dbLimitMb,
+    dbPct,
+    dbColor: dbColorOf(dbPct),
+    accounts: {
+      metricDate: latestDaily?.metricDate ?? '',
+      newUsers: latestDaily?.newUsers ?? 0,
+      deviceLinks: latestDaily?.deviceLinks ?? 0,
+      linkFailures: latestDaily?.linkFailures ?? 0,
+      linkBlocks: latestDaily?.linkBlocks ?? 0,
+    },
+    activeBots: dash.bots.inActiveLeagues,
+    botRunsYesterday: dash.bots.runsYesterday,
+    botStrategyAvg,
+    actions: dash.actions,
+  };
+}
+
+export default function AdminDashboardPage() {
+  const {
+    state,
+    hydrated,
+    isLive,
+    adminDashboard,
+    loadAdminDashboard,
+    toggleAllowLeagueCreation,
+    getRanking,
+    getMembers,
+  } = useMock();
+  const { showToast } = useToast();
+  const [period, setPeriod] = useState<AdminRange>('today');
+
+  const mockMetrics: DashMetrics = useMemo(() => {
     const leagues = state.leagues;
     const active = leagues.filter((l) => l.status === 'active');
     const scheduled = leagues.filter((l) => l.status === 'scheduled');
@@ -56,8 +280,8 @@ export default function AdminDashboardPage() {
     const todayOrders = humanOrders.filter((o) => o.cardDay === MOCK_CARD_DAY);
 
     const logs = [...state.admin.syncLogs].sort((a, b) => (a.runAt < b.runAt ? 1 : -1));
-    const lastRun = logs[0];
-    const lastSuccess = logs.find((l) => l.status === 'success');
+    const lastRun = logs[0] ?? null;
+    const lastSuccess = logs.find((l) => l.status === 'success') ?? null;
 
     const cs = state.syncStats.cardStats;
     const cardRows = state.cardTypes.map((ct) => {
@@ -66,7 +290,9 @@ export default function AdminDashboardPage() {
         (e) => e.kind === 'applied' && e.cardCode === ct.code,
       ).length;
       return {
-        ...ct,
+        code: ct.code,
+        probability: ct.probability,
+        isEnabled: ct.isEnabled,
         count,
         usedCount,
         actualPct: cs.totalDraws > 0 ? (count / cs.totalDraws) * 100 : 0,
@@ -104,32 +330,66 @@ export default function AdminDashboardPage() {
     });
 
     const dbPct = (state.syncStats.dbUsedMb / state.syncStats.dbLimitMb) * 100;
-    const dbColor = dbPct >= 90 ? '#E53935' : dbPct >= 80 ? '#F5C542' : '#2E7D32';
 
     return {
-      active,
-      scheduled,
-      closed,
+      activeCount: active.length,
+      scheduledCount: scheduled.length,
+      closedCount: closed.length,
       liveCount,
       tmCount,
       themeCounts,
       humanCount: humanMembers.length,
-      botCount: botMembers.length,
       todayOrders: todayOrders.length,
-      lastRun,
-      lastSuccess,
-      logs,
+      lastRun: lastRun
+        ? {
+            id: lastRun.id,
+            runAt: lastRun.runAt,
+            basDt: lastRun.basDt,
+            status: lastRun.status,
+            rowCount: lastRun.rowCount,
+            message: lastRun.message,
+          }
+        : null,
+      lastSuccess: lastSuccess
+        ? {
+            id: lastSuccess.id,
+            runAt: lastSuccess.runAt,
+            basDt: lastSuccess.basDt,
+            status: lastSuccess.status,
+            rowCount: lastSuccess.rowCount,
+            message: lastSuccess.message,
+          }
+        : null,
+      logs: logs.map((l) => ({
+        id: l.id,
+        runAt: l.runAt,
+        basDt: l.basDt,
+        status: l.status,
+        rowCount: l.rowCount,
+        message: l.message,
+      })),
       cardRows,
-      cs,
+      totalDraws: cs.totalDraws,
+      shieldBlocked: cs.shieldBlocked,
+      attacksTotal: cs.attacksTotal,
       shieldBlockPct,
-      purgeRows,
       soon,
-      activeBots,
-      botStrategyAvg,
+      lastPurgeAt: state.syncStats.lastPurgeAt,
+      lastPurgeLeagues: state.syncStats.lastPurgeLeagues,
+      lastPurgeUsers: state.syncStats.lastPurgeUsers,
+      dbUsedMb: state.syncStats.dbUsedMb,
+      dbLimitMb: state.syncStats.dbLimitMb,
       dbPct,
-      dbColor,
+      dbColor: dbColorOf(dbPct),
+      accounts: state.syncStats.dailyMetrics,
+      activeBots: activeBots.length,
+      botRunsYesterday: 0,
+      botStrategyAvg,
+      actions: state.admin.actions,
     };
   }, [state, getRanking, getMembers]);
+
+  const metrics = isLive ? buildLiveMetrics(adminDashboard, state.cardTypes) : mockMetrics;
 
   if (!hydrated) {
     return <div className="pixel-panel p-8 text-center font-pixel text-sm">불러오는 중...</div>;
@@ -154,7 +414,10 @@ export default function AdminDashboardPage() {
             <button
               key={k}
               type="button"
-              onClick={() => setPeriod(k)}
+              onClick={() => {
+                setPeriod(k);
+                if (isLive) void loadAdminDashboard(k);
+              }}
               className={`pixel-btn pixel-btn-sm min-h-[40px] ${
                 period === k ? 'bg-gold text-navy' : 'pixel-btn-cream'
               }`}
@@ -208,7 +471,7 @@ export default function AdminDashboardPage() {
             <div className="pixel-inset px-1 py-2">
               <div className="font-pixel text-[10px] text-[#6B5A42]">진행 중 리그</div>
               <div className="font-display text-2xl font-bold text-navy">
-                <CountUp value={metrics.active.length} />
+                <CountUp value={metrics.activeCount} />
               </div>
             </div>
             <div className="pixel-inset px-1 py-2">
@@ -232,19 +495,19 @@ export default function AdminDashboardPage() {
             <div className="pixel-inset px-1 py-1.5">
               <div className="font-pixel text-[10px] text-[#6B5A42]">진행 중</div>
               <div className="font-display text-xl font-bold text-up">
-                <CountUp value={metrics.active.length} />
+                <CountUp value={metrics.activeCount} />
               </div>
             </div>
             <div className="pixel-inset px-1 py-1.5">
               <div className="font-pixel text-[10px] text-[#6B5A42]">시작 전</div>
               <div className="font-display text-xl font-bold text-[#8A6A1F]">
-                <CountUp value={metrics.scheduled.length} />
+                <CountUp value={metrics.scheduledCount} />
               </div>
             </div>
             <div className="pixel-inset px-1 py-1.5">
               <div className="font-pixel text-[10px] text-[#6B5A42]">마감</div>
               <div className="font-display text-xl font-bold text-navy">
-                <CountUp value={metrics.closed.length} />
+                <CountUp value={metrics.closedCount} />
               </div>
             </div>
           </div>
@@ -280,15 +543,15 @@ export default function AdminDashboardPage() {
             </ul>
           )}
           <div className="mt-1 text-xs text-[#5A4A35]">
-            마지막 정리: {state.syncStats.lastPurgeAt.slice(0, 16).replace('T', ' ')} · 리그{' '}
-            <CountUp value={state.syncStats.lastPurgeLeagues} /> · 계정{' '}
-            <CountUp value={state.syncStats.lastPurgeUsers} />
+            마지막 정리: {metrics.lastPurgeAt.slice(0, 16).replace('T', ' ')} · 리그{' '}
+            <CountUp value={metrics.lastPurgeLeagues} /> · 계정{' '}
+            <CountUp value={metrics.lastPurgeUsers} />
           </div>
           <div className="mt-2">
             <div className="flex items-center justify-between font-pixel text-[10px] text-[#5A4A35]">
               <span>DB 사용량</span>
               <span>
-                {state.syncStats.dbUsedMb}MB / {state.syncStats.dbLimitMb}MB (
+                {metrics.dbUsedMb}MB / {metrics.dbLimitMb}MB (
                 <CountUp value={metrics.dbPct} decimals={1} suffix="%" />)
               </span>
             </div>
@@ -310,22 +573,22 @@ export default function AdminDashboardPage() {
             <div className="pixel-inset px-1 py-1.5">
               <div className="font-pixel text-[10px] text-[#6B5A42]">신규 가입</div>
               <div className="font-display text-xl font-bold text-navy">
-                <CountUp value={state.syncStats.dailyMetrics.newUsers} />
+                <CountUp value={metrics.accounts.newUsers} />
               </div>
             </div>
             <div className="pixel-inset px-1 py-1.5">
               <div className="font-pixel text-[10px] text-[#6B5A42]">복구 코드 연결</div>
               <div className="font-display text-xl font-bold text-navy">
-                <CountUp value={state.syncStats.dailyMetrics.deviceLinks} />
+                <CountUp value={metrics.accounts.deviceLinks} />
               </div>
             </div>
           </div>
           <div className="mt-1.5 font-pixel text-[10px] text-[#5A4A35]">
-            연결 실패 <CountUp value={state.syncStats.dailyMetrics.linkFailures} /> · 차단{' '}
-            <CountUp value={state.syncStats.dailyMetrics.linkBlocks} />
+            연결 실패 <CountUp value={metrics.accounts.linkFailures} /> · 차단{' '}
+            <CountUp value={metrics.accounts.linkBlocks} />
           </div>
           <div className="mt-1 font-pixel text-[10px] text-[#6B5A42]">
-            기준일 {state.syncStats.dailyMetrics.metricDate} · 봇 제외
+            기준일 {metrics.accounts.metricDate || '—'} · 봇 제외
           </div>
         </section>
       </div>
@@ -386,15 +649,14 @@ export default function AdminDashboardPage() {
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-3 font-pixel text-[11px] text-[#5A4A35]">
             <span>
-              표본 수: <CountUp value={metrics.cs.totalDraws} />회 (예시 집계)
+              표본 수: <CountUp value={metrics.totalDraws} />회 ({isLive ? '실연동 집계' : '예시 집계'})
             </span>
             <span>
               방패로 막힌 비율:{' '}
               <b>
                 <CountUp value={metrics.shieldBlockPct} decimals={1} suffix="%" />
               </b>{' '}
-              (
-              {metrics.cs.shieldBlocked}/{metrics.cs.attacksTotal})
+              ({metrics.shieldBlocked}/{metrics.attacksTotal})
             </span>
             <span>봇 포함 뽑기 · 사람 사용 기준</span>
           </div>
@@ -408,11 +670,14 @@ export default function AdminDashboardPage() {
               <span className="pixel-chip bg-cream">
                 진행 중 리그 봇{' '}
                 <b>
-                  <CountUp value={metrics.activeBots.length} />
+                  <CountUp value={metrics.activeBots} />
                 </b>
               </span>
               <span className="pixel-chip bg-cream">
-                어제 봇 매매 실패 <b>0</b>
+                {isLive ? '어제 봇 매매 기록' : '어제 봇 매매 실패'}{' '}
+                <b>
+                  <CountUp value={metrics.botRunsYesterday} />
+                </b>
               </span>
             </div>
             <div className="mt-2 grid grid-cols-3 gap-2 text-center">
@@ -506,7 +771,7 @@ export default function AdminDashboardPage() {
               </tr>
             </thead>
             <tbody>
-              {state.admin.actions.slice(0, 5).map((a) => (
+              {metrics.actions.slice(0, 5).map((a) => (
                 <tr key={a.id} className="border-b-2 border-dashed border-[#D8C79E]">
                   <td className="px-2 py-1.5 font-pixel text-[11px] text-[#5A4A35]">
                     {a.createdAt.slice(0, 16).replace('T', ' ')}
@@ -517,6 +782,13 @@ export default function AdminDashboardPage() {
                   <td className="px-2 py-1.5">{a.actor}</td>
                 </tr>
               ))}
+              {metrics.actions.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-2 py-4 text-center text-sm text-[#5A4A35]">
+                    아직 개입 기록이 없어요.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
