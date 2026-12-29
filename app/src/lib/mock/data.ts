@@ -130,6 +130,8 @@ export interface League {
   closedReason?: ClosedReason | null;
   closedAt?: string | null;
   forceClosed?: boolean;
+  /** 타임머신: 시작 시점 종가가 없어 빠진 종목 id (D-085) */
+  excludedStockIds?: string[];
 }
 
 export interface Order {
@@ -268,6 +270,8 @@ export interface MockState {
   effects: Effect[];
   events: CardEvent[];
   deletedLeagueIds: string[];
+  /** 타임머신 가상 날짜별 테마 종목 시세(실연동 전용) */
+  tmPriceMap?: Record<string, Record<string, { price: number; changeRate: number; baseDate: string }>>;
   admin: AdminState;
   syncStats: SyncStats;
   seq: number;
@@ -1095,4 +1099,53 @@ export function nowKstIso() {
 export function kstDatePlus(days: number) {
   const d = new Date(Date.now() + 9 * 3600 * 1000 + days * 86400 * 1000);
   return d.toISOString().slice(0, 10);
+}
+
+/** ISO 시각 문자열을 Asia/Seoul 날짜(YYYY-MM-DD)로 변환한다. 이미 +09:00 오프셋이면 그대로 자른다. */
+export function kstDateOf(iso: string | null | undefined, fallback = ''): string {
+  if (!iso) return fallback;
+  if (/^\d{4}-\d{2}-\d{2}/.test(iso) && /[+-]\d{2}:?\d{2}$/.test(iso)) return iso.slice(0, 10);
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return iso.slice(0, 10) || fallback;
+  return new Date(t + 9 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+/** ISO 시각 문자열을 Asia/Seoul 'YYYY-MM-DD HH:mm'로 표시한다. */
+export function formatKstDateTime(iso: string | null | undefined): string {
+  if (!iso) return '';
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(iso) && /[+-]\d{2}:?\d{2}$/.test(iso)) {
+    return iso.slice(0, 16).replace('T', ' ');
+  }
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return iso.slice(0, 16).replace('T', ' ');
+  return new Date(t + 9 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ');
+}
+
+export const DELETED_LEAGUES_KEY = 'apewars.deleted_leagues';
+
+/** 방장이 직접 삭제한 시작 전 리그 id를 기기에 기억해 '삭제된 리그예요' 안내에 쓴다. */
+export function rememberDeletedLeague(leagueId: string) {
+  if (typeof window === 'undefined') return;
+  try {
+    const raw = localStorage.getItem(DELETED_LEAGUES_KEY);
+    const list: string[] = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(list)) return;
+    if (!list.includes(leagueId)) {
+      const next = [leagueId, ...list].slice(0, 30);
+      localStorage.setItem(DELETED_LEAGUES_KEY, JSON.stringify(next));
+    }
+  } catch {
+    // storage unavailable
+  }
+}
+
+export function getRememberedDeletedLeagues(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(DELETED_LEAGUES_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
 }

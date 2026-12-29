@@ -38,8 +38,13 @@ export default function TradePage() {
 
   const stockList = useMemo(() => {
     if (!theme) return [];
-    return theme.stockIds.map((id) => getStock(id)).filter((s): s is NonNullable<typeof s> => !!s);
-  }, [theme, getStock]);
+    const excluded =
+      league?.leagueType === 'time_machine' ? league.excludedStockIds ?? [] : [];
+    return theme.stockIds
+      .filter((id) => !excluded.includes(id))
+      .map((id) => getStock(id, leagueId))
+      .filter((s): s is NonNullable<typeof s> => !!s);
+  }, [theme, getStock, league?.leagueType, league?.excludedStockIds, leagueId]);
 
   const [selectedId, setSelectedId] = useState<string>('');
   const [side, setSide] = useState<'buy' | 'sell'>('buy');
@@ -89,7 +94,7 @@ export default function TradePage() {
     );
   }
 
-  const stock = getStock(selectedId) ?? stockList[0];
+  const stock = getStock(selectedId, leagueId) ?? stockList[0];
   if (!stock) {
     return (
       <div className="pixel-panel p-8 text-center text-[#6B5A42]">{t('trade.err.not_found')}</div>
@@ -335,7 +340,7 @@ export default function TradePage() {
                   if (eff.cardCode === 'order_block') text = t('trade.effect.order_block');
                   else if (eff.cardCode === 'stock_lock')
                     text = t('trade.effect.stock_lock', {
-                      stock: getStock(eff.stockId ?? '')?.name ?? '',
+                      stock: getStock(eff.stockId ?? '', leagueId)?.name ?? '',
                     });
                   else if (eff.cardCode === 'cash_freeze') text = t('trade.effect.cash_freeze');
                   else if (eff.cardCode === 'fee_bomb') text = t('trade.effect.fee_bomb');
@@ -485,6 +490,7 @@ export default function TradePage() {
                 ) : (
                   <button
                     type="button"
+                    disabled={!qtyValid}
                     className={`pixel-btn px-btn w-full py-3 font-display text-lg ${
                       side === 'buy' ? 'pixel-btn-red' : 'pixel-btn-blue'
                     }`}

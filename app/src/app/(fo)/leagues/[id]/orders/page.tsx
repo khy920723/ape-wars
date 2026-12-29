@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useMock } from '@/lib/mock/MockProvider';
 import { useI18n } from '@/lib/i18n/I18nProvider';
+import { formatKstDateTime } from '@/lib/mock/data';
 
 export default function OrdersPage() {
   const params = useParams<{ id: string }>();
@@ -80,7 +81,7 @@ export default function OrdersPage() {
                   return (
                     <tr key={o.id} className="border-b-2 border-dashed border-[#D8C79E]">
                       <td className="px-2 py-2 font-pixel text-[11px] text-[#5A4A35]">
-                        {o.createdAt.slice(0, 16).replace('T', ' ')}
+                        {formatKstDateTime(o.createdAt)}
                       </td>
                       <td className="px-2 py-2 font-bold text-navy">
                         {stock?.name ?? o.stockId}

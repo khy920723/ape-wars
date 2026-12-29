@@ -443,6 +443,9 @@ export function HowToPlayProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (pathname === '/' && prevPathRef.current !== '/') {
       setOpen(true);
+    } else if (pathname !== '/' && prevPathRef.current === '/') {
+      // 첫 방문 가드로 / → /start로 넘어갈 때 홈 모달이 /start를 가리지 않게 닫는다
+      setOpen(false);
     }
     prevPathRef.current = pathname;
   }, [pathname]);

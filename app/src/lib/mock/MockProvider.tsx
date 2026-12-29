@@ -86,6 +86,7 @@ export type SimpleError =
   | 'no_holding'
   | 'max_leagues'
   | 'avatar_invalid'
+  | 'history_failed'
   | 'not_configured';
 
 export type OrderError =
@@ -186,7 +187,7 @@ export interface MockContextValue {
   reissueRecoveryCode: () => Promise<{ ok: boolean; code?: string; error?: SimpleError }>;
   linkDevice: (code: string) => Promise<{ ok: boolean; nickname?: string; error?: SimpleError }>;
   getUser: (userId: string) => User | undefined;
-  getStock: (stockId: string) => Stock | undefined;
+  getStock: (stockId: string, leagueId?: string) => Stock | undefined;
   getTheme: (themeId: string) => { id: string; name: string; stockIds: string[] } | undefined;
   getLeague: (leagueId: string) => League | undefined;
   getMembers: (leagueId: string) => Member[];
@@ -225,6 +226,8 @@ export interface MockContextValue {
   useCard: (leagueId: string, slot: number, targetUserId: string) => Promise<UseCardResult>;
   resetCards: (leagueId: string) => Promise<void>;
   closeLeagueByOwner: (leagueId: string) => Promise<{ ok: boolean; error?: SimpleError }>;
+  startTmLeague: (leagueId: string) => Promise<{ ok: boolean; error?: SimpleError }>;
+  advanceTm: (leagueId: string) => Promise<{ ok: boolean; error?: SimpleError }>;
   addBots: (leagueId: string, count?: number) => Promise<{ ok: boolean; added?: number; error?: SimpleError }>;
   adminLogin: (password: string, actor: string) => Promise<AdminLoginResult>;
   adminLogout: () => Promise<void>;
@@ -396,7 +399,7 @@ export function MockProvider({ children }: { children: React.ReactNode }) {
     [state.users],
   );
   const getStock = useCallback(
-    (stockId: string) => state.stocks.find((s) => s.id === stockId),
+    (stockId: string, _leagueId?: string) => state.stocks.find((s) => s.id === stockId),
     [state.stocks],
   );
   const getTheme = useCallback(
@@ -1590,6 +1593,8 @@ export function MockProvider({ children }: { children: React.ReactNode }) {
     useCard: async (leagueId, slot, targetUserId) => useCard(leagueId, slot, targetUserId),
     resetCards: async (leagueId) => resetCards(leagueId),
     closeLeagueByOwner: async (leagueId) => closeLeagueByOwner(leagueId),
+    startTmLeague: async () => ({ ok: true }),
+    advanceTm: async () => ({ ok: true }),
     addBots: async (leagueId, count) => addBots(leagueId, count),
     adminLogin: async (password, actor) => adminLogin(password, actor),
     adminLogout: async () => adminLogout(),

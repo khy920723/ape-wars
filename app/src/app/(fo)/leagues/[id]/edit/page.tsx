@@ -38,6 +38,7 @@ export default function EditLeaguePage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setToday(kstDatePlus(0));
@@ -120,6 +121,7 @@ export default function EditLeaguePage() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     setErrorMsg(null);
     if (!canSubmit) {
       if (!nameValid) setErrorMsg(t('edit.err.name_invalid'));
@@ -131,29 +133,36 @@ export default function EditLeaguePage() {
       } else if (!datesValid) setErrorMsg(t('edit.err.date_invalid'));
       return;
     }
-    const res = await editLeague(leagueId, {
-      name: nameTrim,
-      initialCash: cashNum,
-      startDate,
-      endDate,
-      tmStartDate: tmStart,
-      tmTradingDays: tmDaysNum,
-    });
-    if (res.ok) {
-      showToast(t('edit.saved'));
-      router.push(`/leagues/${leagueId}`);
-    } else if (res.error === 'not_owner') {
-      setErrorMsg(t('edit.err.not_owner'));
-    } else if (res.error === 'not_scheduled') {
-      setErrorMsg(t('edit.err.not_scheduled'));
-    } else if (res.error === 'name_invalid') {
-      setErrorMsg(t('edit.err.name_invalid'));
-    } else if (res.error === 'cash_invalid') {
-      setErrorMsg(t('edit.err.cash_invalid'));
-    } else if (res.error === 'date_invalid') {
-      setErrorMsg(t('edit.err.date_invalid'));
-    } else {
-      setErrorMsg(t('edit.err.generic'));
+    setSaving(true);
+    try {
+      const res = await editLeague(leagueId, {
+        name: nameTrim,
+        initialCash: cashNum,
+        startDate,
+        endDate,
+        tmStartDate: tmStart,
+        tmTradingDays: tmDaysNum,
+      });
+      if (res.ok) {
+        showToast(t('edit.saved'));
+        router.push(`/leagues/${leagueId}`);
+      } else if (res.error === 'history_failed') {
+        setErrorMsg(t('edit.historyError'));
+      } else if (res.error === 'not_owner') {
+        setErrorMsg(t('edit.err.not_owner'));
+      } else if (res.error === 'not_scheduled') {
+        setErrorMsg(t('edit.err.not_scheduled'));
+      } else if (res.error === 'name_invalid') {
+        setErrorMsg(t('edit.err.name_invalid'));
+      } else if (res.error === 'cash_invalid') {
+        setErrorMsg(t('edit.err.cash_invalid'));
+      } else if (res.error === 'date_invalid') {
+        setErrorMsg(t('edit.err.date_invalid'));
+      } else {
+        setErrorMsg(t('edit.err.generic'));
+      }
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -347,8 +356,8 @@ export default function EditLeaguePage() {
           <Link href={`/leagues/${leagueId}`} className="pixel-btn pixel-btn-cream">
             {t('common.cancel')}
           </Link>
-          <button type="submit" className="pixel-btn" disabled={!canSubmit}>
-            {t('edit.save')}
+          <button type="submit" className="pixel-btn" disabled={!canSubmit || saving}>
+            {saving ? '···' : t('edit.save')}
           </button>
         </div>
       </div>

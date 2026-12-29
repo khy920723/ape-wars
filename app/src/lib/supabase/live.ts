@@ -42,8 +42,11 @@ import type {
 import {
   AVATAR_STORAGE_KEY,
   CARD_CODES,
+  getRememberedDeletedLeagues,
   isAvatarKey,
+  kstDateOf,
   normalizeAvatarKey,
+  rememberDeletedLeague,
   type AvatarKey,
 } from '@/lib/mock/data';
 import { getSupabaseBrowserClient } from './client';
@@ -488,7 +491,8 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
             title,
             publisher,
             link: n.link,
-            pubDate: n.pub_date ? n.pub_date.slice(0, 10) : n.bas_dt,
+            // D-102: 표시 날짜도 KST 기준 날짜로 맞춘다(UTC pub_date를 그대로 자르면 하루 전으로 보임)
+            pubDate: kstDateOf(n.pub_date, n.bas_dt),
           };
         });
 
@@ -522,9 +526,10 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
       let orderRows: db.OrderRow[] = [];
       let eventRows: db.CardEventRow[] = [];
       let tmDayRows: db.TmDayRow[] = [];
+      let excludedRows: Array<{ league_id: string; stock_id: string }> = [];
 
       if (uid) {
-        const [p, lr, mr, ur, or, er, tr] = await Promise.all([
+        const [p, lr, mr, ur, or, er, tr, ex] = await Promise.all([
           db.fetchProfile(sb, uid),
           db.fetchMyLeagues(sb),
           db.fetchLeagueMembers(sb),
@@ -532,6 +537,7 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
           db.fetchMyOrders(sb),
           db.fetchMyCardEvents(sb),
           db.fetchTmDays(sb),
+          db.fetchLeagueExcludedStocks(sb),
         ]);
         profile = p;
         leagueRows = lr;
@@ -540,7 +546,20 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
         orderRows = or;
         eventRows = er;
         tmDayRows = tr;
+        excludedRows = ex;
         void db.touchDevice(sb);
+      }
+
+      // 다른 기기에서 복구 코드로 연결돼 이 기기의 device 행이 사라진 경우 감지
+      try {
+        if (uid && profile) {
+          localStorage.setItem('apewars.had_profile', '1');
+          localStorage.removeItem('apewars.logged_out');
+        } else if (signed && !uid && localStorage.getItem('apewars.had_profile') === '1') {
+          localStorage.setItem('apewars.logged_out', '1');
+        }
+      } catch {
+        // storage unavailable
       }
 
       const currentUserId = uid && profile ? profile.id : '';
@@ -572,7 +591,16 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
       }
       if (users.length === 0) users.push({ id: '', nickname: '', isBot: false });
 
-      const leagues = leagueRows.map(mapLeague);
+      const excludedByLeague = new Map<string, string[]>();
+      for (const ex of excludedRows) {
+        const arr = excludedByLeague.get(ex.league_id) ?? [];
+        arr.push(ex.stock_id);
+        excludedByLeague.set(ex.league_id, arr);
+      }
+      const leagues = leagueRows.map((l) => ({
+        ...mapLeague(l),
+        excludedStockIds: excludedByLeague.get(l.id) ?? [],
+      }));
       const leagueRawById = new Map(leagueRows.map((l) => [l.id, l]));
       const memberById = new Map(memberRows.map((m) => [m.id, m]));
       const memberToUser = new Map(memberRows.map((m) => [m.id, m.user_id]));
@@ -627,6 +655,33 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
           });
         } else {
           dayInfo.set(l.id, liveDay);
+        }
+      }
+
+      // 타임머신 가상 날짜별 테마 종목 시세(영업일 종가) 적재
+      const tmPriceMap: Record<
+        string,
+        Record<string, { price: number; changeRate: number; baseDate: string }>
+      > = {};
+      for (const l of leagueRows) {
+        if (l.league_type !== 'time_machine') continue;
+        const info = dayInfo.get(l.id);
+        if (!info?.cardDay) continue;
+        const ids = stocks.filter((s) => s.themeId === l.theme_id).map((s) => s.id);
+        if (ids.length === 0) continue;
+        try {
+          const priceRows = await db.fetchStockPricesForDate(sb, info.cardDay, ids);
+          const map: Record<string, { price: number; changeRate: number; baseDate: string }> = {};
+          for (const pr of priceRows) {
+            map[pr.stock_id] = {
+              price: num(pr.close_price),
+              changeRate: num(pr.change_rate),
+              baseDate: info.cardDay,
+            };
+          }
+          if (Object.keys(map).length > 0) tmPriceMap[l.id] = map;
+        } catch {
+          // 시세 조회 실패는 다른 화면을 막지 않는다
         }
       }
 
@@ -694,7 +749,10 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
         cardTypes,
         effects: [...effects, ...prevShields],
         events,
-        deletedLeagueIds: prev.deletedLeagueIds,
+        deletedLeagueIds: Array.from(
+          new Set([...prev.deletedLeagueIds, ...getRememberedDeletedLeagues()]),
+        ),
+        tmPriceMap,
         admin: {
           ...prev.admin,
           allowLeagueCreation: allowCreation,
@@ -786,6 +844,24 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
     };
   }, [enabled, pathname]);
 
+  // 경로 이동·탭 복귀 시 최신 상태를 다시 불러온다(기기 연결 변경·가상 날짜·랭킹 반영)
+  const prevPathRef = useRef(pathname);
+  useEffect(() => {
+    if (!enabled || !hydrated) return;
+    if (prevPathRef.current === pathname) return;
+    prevPathRef.current = pathname;
+    void loadFromDb({ catalog: false });
+  }, [pathname, enabled, hydrated, loadFromDb]);
+
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const onVis = () => {
+      if (document.visibilityState === 'visible') void loadFromDb({ catalog: false });
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [enabled, loadFromDb]);
+
   /* ---------------- getters ---------------- */
   const currentUser = useMemo<User>(() => {
     return state.users.find((u) => u.id === state.currentUserId) ?? state.users[0] ?? {
@@ -800,8 +876,21 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
     [state.users],
   );
   const getStock = useCallback(
-    (stockId: string) => state.stocks.find((s) => s.id === stockId),
-    [state.stocks],
+    (stockId: string, leagueId?: string) => {
+      const base = state.stocks.find((s) => s.id === stockId);
+      if (!base) return undefined;
+      const tm = leagueId ? state.tmPriceMap?.[leagueId]?.[stockId] : undefined;
+      if (tm) {
+        return {
+          ...base,
+          price: tm.price,
+          changeRate: tm.changeRate,
+          baseDate: tm.baseDate,
+        };
+      }
+      return base;
+    },
+    [state.stocks, state.tmPriceMap],
   );
   const getTheme = useCallback(
     (themeId: string) => state.themes.find((t) => t.id === themeId),
@@ -840,13 +929,14 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
       }
       const holdingsValue = member.holdings.reduce((sum, h) => {
         const st = state.stocks.find((s) => s.id === h.stockId);
-        return sum + h.quantity * (st?.price ?? 0);
+        const tm = state.tmPriceMap?.[league.id]?.[h.stockId];
+        return sum + h.quantity * (tm?.price ?? st?.price ?? 0);
       }, 0);
       const total = member.cash + holdingsValue;
       const returnPct = round2(((total - league.initialCash) / league.initialCash) * 100);
       return { cash: member.cash, holdingsValue, total, returnPct };
     },
-    [state.stocks],
+    [state.stocks, state.tmPriceMap],
   );
 
   const getRanking = useCallback(
@@ -1023,7 +1113,7 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
     [commit, getSb],
   );
 
-  const reissueRecoveryCode = useCallback(async () => { 
+  const reissueRecoveryCode = useCallback(async () => {
     try {
       const sb = getSb();
       const { code, error } = await db.reissueRecoveryCode(sb);
@@ -1059,6 +1149,27 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
     [getSb, loadFromDb],
   );
 
+  const callLeagueHistory = useCallback(
+    async (leagueId: string): Promise<{ ok: boolean; error?: SimpleError }> => {
+      try {
+        const sb = getSb();
+        const { data: sess } = await sb.auth.getSession();
+        const token = sess.session?.access_token;
+        if (!token) return { ok: false, error: 'not_configured' };
+        const res = await fetch(`/api/leagues/${encodeURIComponent(leagueId)}/history`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const json = (await res.json().catch(() => null)) as { ok?: boolean } | null;
+        if (res.ok && json?.ok) return { ok: true };
+        return { ok: false, error: 'history_failed' };
+      } catch {
+        return { ok: false, error: 'history_failed' };
+      }
+    },
+    [getSb],
+  );
+
   const createLeague = useCallback(
     async (input: CreateLeagueInput) => {
       try {
@@ -1083,13 +1194,25 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
         if (error || !league) {
           return { ok: false, error: mapLeagueError(error?.code ?? null, 'create') };
         }
+        // 타임머신: 과거 종가·tm_days·제외 종목을 준비하지 못하면 고아 리그를 남기지 않는다
+        if (input.leagueType === 'time_machine') {
+          const hist = await callLeagueHistory(league.id);
+          if (!hist.ok) {
+            try {
+              await db.rpcDeleteMyLeague(sb, league.id);
+            } catch {
+              // 삭제 실패는 무시
+            }
+            return { ok: false, error: 'history_failed' as SimpleError };
+          }
+        }
         await loadFromDb({ catalog: false });
         return { ok: true, leagueId: league.id };
       } catch {
         return { ok: false, error: 'not_configured' as SimpleError };
       }
     },
-    [getSb, loadFromDb],
+    [getSb, loadFromDb, callLeagueHistory],
   );
 
   const joinLeague = useCallback(
@@ -1142,13 +1265,19 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
             league?.leagueType === 'time_machine' ? patch.tmTradingDays ?? null : null,
         });
         if (error) return { ok: false, error: mapLeagueError(error.code, 'edit') };
+        if (league?.leagueType === 'time_machine') {
+          const hist = await callLeagueHistory(leagueId);
+          await loadFromDb({ catalog: false });
+          if (!hist.ok) return { ok: false, error: 'history_failed' as SimpleError };
+          return { ok: true };
+        }
         await loadFromDb({ catalog: false });
         return { ok: true };
       } catch {
         return { ok: false, error: 'not_configured' as SimpleError };
       }
     },
-    [getSb, loadFromDb],
+    [getSb, loadFromDb, callLeagueHistory],
   );
 
   const placeOrder = useCallback(
@@ -1330,6 +1459,46 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
     [getSb, loadFromDb],
   );
 
+  // 타임머신 리그 시작(리그장) 및 가상 날짜 진행(접속 시 advance_tm)
+  const startTmLeague = useCallback(
+    async (leagueId: string): Promise<{ ok: boolean; error?: SimpleError }> => {
+      try {
+        const sb = getSb();
+        const { league, error } = await db.rpcStartTmLeague(sb, leagueId);
+        if (error || !league) {
+          const c = error?.code ?? null;
+          if (c === 'err.db.not_owner') return { ok: false, error: 'not_owner' };
+          if (c === 'err.db.league_not_found') return { ok: false, error: 'not_found' };
+          if (c === 'err.db.already_started' || c === 'err.db.already_closed') {
+            return { ok: false, error: 'not_scheduled' };
+          }
+          if (c === 'err.db.tm_days_not_ready') return { ok: false, error: 'history_failed' };
+          return { ok: false, error: 'not_configured' };
+        }
+        await loadFromDb({ catalog: false });
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'not_configured' };
+      }
+    },
+    [getSb, loadFromDb],
+  );
+
+  const advanceTm = useCallback(
+    async (leagueId: string): Promise<{ ok: boolean; error?: SimpleError }> => {
+      try {
+        const sb = getSb();
+        const { error } = await db.rpcAdvanceTm(sb, leagueId);
+        if (error) return { ok: false, error: 'not_configured' };
+        await loadFromDb({ catalog: false });
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'not_configured' };
+      }
+    },
+    [getSb, loadFromDb],
+  );
+
   // D-106: 방장이 시작 전(scheduled) 방에 봇을 수동 추가한다(rpc add_my_bots)
   const addBots = useCallback(
     async (leagueId: string, count = 1) => {
@@ -1476,6 +1645,8 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
             if (c === 'err.db.league_not_found') return { ok: false, error: 'not_found' as SimpleError };
             return { ok: false, error: 'not_configured' as SimpleError };
           }
+          // 직접 삭제한 리그 링크를 다시 열었을 때 '삭제된 리그예요'를 보여 준다(FO-43)
+          rememberDeletedLeague(leagueId);
           await loadFromDb({ catalog: false });
           return { ok: true };
         } catch {
@@ -1549,6 +1720,8 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
       useCard,
       resetCards,
       closeLeagueByOwner,
+      startTmLeague,
+      advanceTm,
       addBots,
       adminLogin,
       adminLogout,
@@ -1594,6 +1767,8 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
     useCard,
     resetCards,
     closeLeagueByOwner,
+    startTmLeague,
+    advanceTm,
     addBots,
     adminLogin,
     adminLogout,

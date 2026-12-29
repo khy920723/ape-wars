@@ -35,6 +35,7 @@ export default function NewLeaguePage() {
   const [sameTargetLimit, setSameTargetLimit] = useState('1');
   const [nearbyCount, setNearbyCount] = useState('5');
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     // D-103: 일반 리그 시작일 = 오늘 허용(최소 시작일은 오늘)
@@ -95,6 +96,7 @@ export default function NewLeaguePage() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setSubmitError(null);
     if (!canSubmit) {
       if (blocked) setSubmitError(t('new.blocked'));
@@ -107,35 +109,41 @@ export default function NewLeaguePage() {
       else if (!tmDaysValid) setSubmitError(t('new.tmDaysError'));
       return;
     }
-    const res = await createLeague({
-      name: nameTrim,
-      themeId,
-      leagueType,
-      initialCash: cashNum,
-      startDate,
-      endDate,
-      tmStartDate: tmStart,
-      tmTradingDays: tmDaysNum,
-      tmDayMinutes: Number(tmMinutes),
-      cardsPerDay: Number(cardsPerDay),
-      sameTargetLimit: Number(sameTargetLimit),
-      nearbyCount: Number(nearbyCount),
-      // D-106: 방 생성 화면에서는 봇 자동 채우기를 쓰지 않는다(방 만든 뒤 상세에서 방장이 추가)
-      botFill: false,
-      botCount: 1,
-    });
-    if (res.ok && res.leagueId) {
-      showToast(t('new.submit'));
-      router.push(`/leagues/${res.leagueId}`);
-      return;
+    setSubmitting(true);
+    try {
+      const res = await createLeague({
+        name: nameTrim,
+        themeId,
+        leagueType,
+        initialCash: cashNum,
+        startDate,
+        endDate,
+        tmStartDate: tmStart,
+        tmTradingDays: tmDaysNum,
+        tmDayMinutes: Number(tmMinutes),
+        cardsPerDay: Number(cardsPerDay),
+        sameTargetLimit: Number(sameTargetLimit),
+        nearbyCount: Number(nearbyCount),
+        // D-106: 방 생성 화면에서는 봇 자동 채우기를 쓰지 않는다(방 만든 뒤 상세에서 방장이 추가)
+        botFill: false,
+        botCount: 1,
+      });
+      if (res.ok && res.leagueId) {
+        showToast(t('new.submit'));
+        router.push(`/leagues/${res.leagueId}`);
+        return;
+      }
+      if (res.error === 'creation_blocked') setSubmitError(t('new.blocked'));
+      else if (res.error === 'theme_required') setSubmitError(t('new.themeError'));
+      else if (res.error === 'name_invalid') setSubmitError(t('new.nameError'));
+      else if (res.error === 'cash_invalid') setSubmitError(t('new.cashError'));
+      else if (res.error === 'date_invalid') setSubmitError(t('new.dateError'));
+      else if (res.error === 'history_failed') setSubmitError(t('new.historyError'));
+      else if (res.error === 'max_leagues') setSubmitError(t('err.maxActiveLeagues'));
+      else setSubmitError(t('trade.err.generic'));
+    } finally {
+      setSubmitting(false);
     }
-    if (res.error === 'creation_blocked') setSubmitError(t('new.blocked'));
-    else if (res.error === 'theme_required') setSubmitError(t('new.themeError'));
-    else if (res.error === 'name_invalid') setSubmitError(t('new.nameError'));
-    else if (res.error === 'cash_invalid') setSubmitError(t('new.cashError'));
-    else if (res.error === 'date_invalid') setSubmitError(t('new.dateError'));
-    else if (res.error === 'max_leagues') setSubmitError(t('err.maxActiveLeagues'));
-    else setSubmitError(t('trade.err.generic'));
   };
 
   const cashPresets = [1000000, 5000000, 10000000, 30000000, 100000000];
@@ -458,8 +466,8 @@ export default function NewLeaguePage() {
             </div>
           )}
 
-          <button type="submit" disabled={!canSubmit} className="pixel-btn w-full py-3 text-lg">
-            {t('new.submit')}
+          <button type="submit" disabled={!canSubmit || submitting} className="pixel-btn w-full py-3 text-lg">
+            {submitting ? '···' : t('new.submit')}
           </button>
         </div>
       </div>

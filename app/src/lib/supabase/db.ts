@@ -405,6 +405,29 @@ export async function fetchTmDays(sb: SupabaseClient): Promise<TmDayRow[]> {
   return data as TmDayRow[];
 }
 
+export async function fetchLeagueExcludedStocks(
+  sb: SupabaseClient,
+): Promise<Array<{ league_id: string; stock_id: string }>> {
+  const { data, error } = await sb.from('league_excluded_stocks').select('league_id,stock_id');
+  if (error || !data) return [];
+  return data as Array<{ league_id: string; stock_id: string }>;
+}
+
+export async function fetchStockPricesForDate(
+  sb: SupabaseClient,
+  basDt: string,
+  stockIds: string[],
+): Promise<Array<{ stock_id: string; close_price: number; change_rate: number | null }>> {
+  if (stockIds.length === 0) return [];
+  const { data, error } = await sb
+    .from('stock_prices')
+    .select('stock_id,close_price,change_rate')
+    .eq('bas_dt', basDt)
+    .in('stock_id', stockIds);
+  if (error || !data) return [];
+  return data as Array<{ stock_id: string; close_price: number; change_rate: number | null }>;
+}
+
 /** my_card_draws 뷰(본인 행만) — 오늘 카드 하루 행 조회 */
 export async function fetchMyCardDraws(sb: SupabaseClient): Promise<MyCardDrawRow[]> {
   const { data, error } = await sb

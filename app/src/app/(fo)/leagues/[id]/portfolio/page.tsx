@@ -47,7 +47,7 @@ export default function PortfolioPage() {
   const holdings = member.holdings
     .filter((h) => h.quantity > 0)
     .map((h) => {
-      const stock = getStock(h.stockId);
+      const stock = getStock(h.stockId, leagueId);
       const price = stock?.price ?? 0;
       const value = price * h.quantity;
       const pl = (price - h.avgPrice) * h.quantity;

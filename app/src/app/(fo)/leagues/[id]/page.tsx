@@ -21,6 +21,7 @@ import {
   CARD_CODES,
   CARD_META,
   MOCK_CARD_DAY,
+  formatKstDateTime,
   type CardCode,
   type CardSlot,
 } from '@/lib/mock/data';
@@ -33,7 +34,7 @@ function addDays(dateStr: string, days: number) {
 }
 
 function formatDateTimeShort(iso: string) {
-  return iso.slice(0, 16).replace('T', ' ');
+  return formatKstDateTime(iso);
 }
 
 export default function LeagueDetailPage() {
@@ -59,6 +60,8 @@ export default function LeagueDetailPage() {
     useCard,
     resetCards,
     closeLeagueByOwner,
+    startTmLeague,
+    advanceTm,
     addBots,
   } = useMock();
   const { t, formatWon, formatPct, changeClass } = useI18n();
@@ -72,6 +75,7 @@ export default function LeagueDetailPage() {
   const [selectedSlots, setSelectedSlots] = useState<number[]>([]);
   const [picking, setPicking] = useState(false);
   const [addingBots, setAddingBots] = useState(false);
+  const [startingTm, setStartingTm] = useState(false);
 
   useEffect(() => {
     setOrigin(window.location.origin);
@@ -85,6 +89,20 @@ export default function LeagueDetailPage() {
       void ensureCards(leagueId);
     }
   }, [hydrated, league, leagueId, ensureCards, currentUser.id]);
+
+  // 타임머신: 화면 진입·가상 날짜 진행 시 advance_tm으로 봇 매매·카드·자동 마감을 반영
+  useEffect(() => {
+    if (!hydrated || !isLive || !league) return undefined;
+    if (league.leagueType !== 'time_machine' || league.status === 'scheduled' || league.closedAt) {
+      return undefined;
+    }
+    void advanceTm(leagueId);
+    const timer = window.setInterval(() => {
+      void advanceTm(leagueId);
+    }, 15000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, isLive, leagueId, league?.leagueType, league?.status, league?.closedAt, advanceTm]);
 
   const ranking = useMemo(() => getRanking(leagueId), [getRanking, leagueId, state.members, state.orders, state.stocks, state.currentUserId]);
   const me = ranking.find((r) => r.isMe);
@@ -267,7 +285,7 @@ export default function LeagueDetailPage() {
     const targetMember = getMember(leagueId, targetUserId);
     if (!targetMember) return [];
     return targetMember.holdings.map((h) => ({
-      name: getStock(h.stockId)?.name ?? h.stockId,
+      name: getStock(h.stockId, leagueId)?.name ?? h.stockId,
       quantity: h.quantity,
     }));
   };
@@ -311,7 +329,7 @@ export default function LeagueDetailPage() {
         targetName: code === 'shield' ? currentUser.nickname : `${firstOpponent?.user.nickname ?? ''}${botSuffix}`,
         lockedStockName:
           code === 'stock_lock'
-            ? getStock(firstOpponent?.member.holdings[0]?.stockId ?? '')?.name ?? '삼성전자'
+            ? getStock(firstOpponent?.member.holdings[0]?.stockId ?? '', leagueId)?.name ?? '삼성전자'
             : undefined,
         peekHoldings:
           code === 'peek' && firstOpponent
@@ -340,6 +358,18 @@ export default function LeagueDetailPage() {
     setCloseConfirm(false);
     if (res.ok) showToast(t('league.closeDone'));
     else showToast(t(res.error === 'not_owner' ? 'edit.err.not_owner' : 'league.closedMsg'));
+  };
+
+  const handleStartTm = async () => {
+    if (startingTm) return;
+    setStartingTm(true);
+    try {
+      const res = await startTmLeague(leagueId);
+      if (res.ok) showToast(t('league.startTmDone'));
+      else showToast(res.error === 'history_failed' ? t('new.historyError') : t('league.startTmFailed'));
+    } finally {
+      setStartingTm(false);
+    }
   };
 
   const statusBadgeClass =
@@ -394,6 +424,11 @@ export default function LeagueDetailPage() {
             {league.editedAt && (
               <div className="mt-2 inline-flex border-2 border-[#B8860B] bg-[#FFF3C4] px-2 py-1 font-pixel text-[11px] font-bold text-[#7A5A18]">
                 ✎ {t('league.edited', { date: formatDateTimeShort(league.editedAt) })}
+              </div>
+            )}
+            {league.leagueType === 'time_machine' && league.status === 'active' && cardState?.cardDay && (
+              <div className="mt-2 inline-flex border-2 border-[#3A2C18] bg-[#EBF5FF] px-2 py-1 font-pixel text-[11px] font-bold text-[#0369A1]">
+                🗓 {t('league.tmToday', { date: cardState.cardDay })}
               </div>
             )}
             {league.status === 'scheduled' && (
@@ -505,6 +540,16 @@ export default function LeagueDetailPage() {
                   </div>
                 )}
                 <div className="mt-2 flex flex-wrap gap-2">
+                  {isOwner && league.leagueType === 'time_machine' && (
+                    <button
+                      type="button"
+                      className="pixel-btn pixel-btn-blue pixel-btn-sm"
+                      disabled={startingTm}
+                      onClick={() => void handleStartTm()}
+                    >
+                      🚀 {startingTm ? '···' : t('league.startTm')}
+                    </button>
+                  )}
                   {isOwner && (
                     <Link href={`/leagues/${league.id}/edit`} className="pixel-btn pixel-btn-sm">
                       ✎ {t('league.edit')}
