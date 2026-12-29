@@ -59,6 +59,7 @@ export default function LeagueDetailPage() {
     useCard,
     resetCards,
     closeLeagueByOwner,
+    addBots,
   } = useMock();
   const { t, formatWon, formatPct, changeClass } = useI18n();
   const { showToast } = useToast();
@@ -70,6 +71,7 @@ export default function LeagueDetailPage() {
   const [origin, setOrigin] = useState('');
   const [selectedSlots, setSelectedSlots] = useState<number[]>([]);
   const [picking, setPicking] = useState(false);
+  const [addingBots, setAddingBots] = useState(false);
 
   useEffect(() => {
     setOrigin(window.location.origin);
@@ -163,10 +165,31 @@ export default function LeagueDetailPage() {
 
   const pickedCount = cardState ? cardState.slots.filter((s) => s.picked).length : 0;
   const isOwner = league.ownerId === currentUser.id;
-  const humanCount = members.filter((m) => !getUser(m.userId)?.isBot).length;
+  // D-105·D-106: 참가 슬롯 6칸 (실제 참가자 + 시작 전 자동 합류 예정 봇 + 빈 자리)
   const botsToJoin = league.botFill
-    ? Math.min(league.botCount, Math.max(0, 6 - humanCount))
+    ? Math.min(league.botCount, Math.max(0, 6 - members.length))
     : 0;
+  const emptySeatCount = Math.max(0, 6 - members.length - botsToJoin);
+
+  const handleAddBots = async (count: number) => {
+    if (addingBots) return;
+    setAddingBots(true);
+    try {
+      const res = await addBots(leagueId, count);
+      if (res.ok) {
+        if ((res.added ?? 0) > 0) showToast(t('league.botAdded', { n: res.added ?? 0 }));
+        else showToast(t('league.botFull'));
+      } else if (res.error === 'not_owner') {
+        showToast(t('edit.err.not_owner'));
+      } else if (res.error === 'not_scheduled') {
+        showToast(t('edit.err.not_scheduled'));
+      } else {
+        showToast(t('league.botAddFailed'));
+      }
+    } finally {
+      setAddingBots(false);
+    }
+  };
   const inviteLink = origin ? `${origin}/join/${league.inviteCode}` : `/join/${league.inviteCode}`;
   const deleteDate =
     league.status === 'closed'
@@ -383,11 +406,103 @@ export default function LeagueDetailPage() {
                         : `${league.tmStartDate ?? ''} (${league.tmTradingDays}${t('common.days')})`,
                   })}
                 </div>
+                {/* D-105(2안): 6칸 도트 참가 슬롯 그리드 — 나 1 + 봇/빈 자리 5 */}
+                <div className="mt-2 grid grid-cols-3 gap-1.5 sm:grid-cols-6" aria-label={t('league.members')}>
+                  {members.map((m) => {
+                    const u = getUser(m.userId);
+                    const isBot = !!u?.isBot;
+                    const isMeSlot = m.userId === currentUser.id;
+                    return (
+                      <div
+                        key={m.id}
+                        className={`flex min-w-0 flex-col items-center gap-0.5 border-2 px-1 py-1.5 ${
+                          isBot
+                            ? 'border-dashed border-[#38BDF8] bg-[#EFF8FF]'
+                            : 'border-[#B8860B] bg-[#FFF3C4] shadow-[2px_2px_0_0_#B8860B]'
+                        }`}
+                      >
+                        {isBot ? <RobotAvatar size={30} /> : <AntAvatar size={30} />}
+                        <span className="w-full truncate text-center font-pixel text-[10px] font-bold text-navy">
+                          {u?.nickname ?? '?'}
+                        </span>
+                        <span className="flex min-h-[16px] items-center gap-1">
+                          {isBot && (
+                            <span className="pixel-badge pixel-badge-blue px-1 py-0 text-[9px]">
+                              BOT
+                            </span>
+                          )}
+                          {isMeSlot && (
+                            <span className="font-pixel text-[9px] font-bold text-[#8A6A1F]">
+                              ({t('common.me')})
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                    );
+                  })}
+                  {Array.from({ length: botsToJoin }).map((_, i) => (
+                    <div
+                      key={`pending-bot-${i}`}
+                      className="flex min-w-0 flex-col items-center gap-0.5 border-2 border-dashed border-[#38BDF8] bg-[#EFF8FF] px-1 py-1.5"
+                    >
+                      <RobotAvatar size={30} />
+                      <span className="font-pixel text-[10px] font-bold text-[#0369A1]">
+                        {t('league.botPending')}
+                      </span>
+                      <span className="pixel-badge pixel-badge-blue px-1 py-0 text-[9px]">BOT</span>
+                    </div>
+                  ))}
+                  {Array.from({ length: emptySeatCount }).map((_, i) =>
+                    isOwner && league.status === 'scheduled' ? (
+                      <button
+                        key={`empty-${i}`}
+                        type="button"
+                        disabled={addingBots}
+                        onClick={() => void handleAddBots(1)}
+                        aria-label={t('league.botAdd')}
+                        title={t('league.botAdd')}
+                        className="flex min-h-[72px] min-w-0 flex-col items-center justify-center gap-0.5 border-2 border-dashed border-[#B8AE9A] bg-[#F5EFE0] px-1 py-1.5 font-pixel text-[10px] text-[#8A7A62] hover:border-[#5B8EC9] hover:bg-[#EFF8FF] hover:text-[#0369A1] disabled:opacity-50"
+                      >
+                        <span className="text-base leading-none">＋</span>
+                        <span>{t('league.emptySeat')}</span>
+                      </button>
+                    ) : (
+                      <div
+                        key={`empty-${i}`}
+                        className="flex min-h-[72px] min-w-0 flex-col items-center justify-center gap-0.5 border-2 border-dashed border-[#B8AE9A] bg-[#F5EFE0] px-1 py-1.5 font-pixel text-[10px] text-[#8A7A62]"
+                      >
+                        {t('league.emptySeat')}
+                      </div>
+                    ),
+                  )}
+                </div>
                 {botsToJoin > 0 && (
                   <div className="mt-1 text-[#5A4A35]">🤖 {t('league.botsWillJoin', { n: botsToJoin })}</div>
                 )}
                 {members.length <= 1 && (
                   <div className="mt-1 text-[#8A6A1F]">🎟 {t('league.inviteShare')}</div>
+                )}
+                {isOwner && league.status === 'scheduled' && emptySeatCount > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className="pixel-btn pixel-btn-blue pixel-btn-sm"
+                      disabled={addingBots}
+                      onClick={() => void handleAddBots(1)}
+                    >
+                      🤖 {t('league.botAdd')}
+                    </button>
+                    {emptySeatCount > 1 && (
+                      <button
+                        type="button"
+                        className="pixel-btn pixel-btn-cream pixel-btn-sm"
+                        disabled={addingBots}
+                        onClick={() => void handleAddBots(emptySeatCount)}
+                      >
+                        {t('league.botFillAll')}
+                      </button>
+                    )}
+                  </div>
                 )}
                 <div className="mt-2 flex flex-wrap gap-2">
                   {isOwner && (

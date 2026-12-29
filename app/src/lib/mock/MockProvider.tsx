@@ -219,6 +219,7 @@ export interface MockContextValue {
   useCard: (leagueId: string, slot: number, targetUserId: string) => Promise<UseCardResult>;
   resetCards: (leagueId: string) => Promise<void>;
   closeLeagueByOwner: (leagueId: string) => Promise<{ ok: boolean; error?: SimpleError }>;
+  addBots: (leagueId: string, count?: number) => Promise<{ ok: boolean; added?: number; error?: SimpleError }>;
   adminLogin: (password: string, actor: string) => Promise<AdminLoginResult>;
   adminLogout: () => Promise<void>;
   toggleAllowLeagueCreation: () => Promise<void>;
@@ -1166,6 +1167,59 @@ export function MockProvider({ children }: { children: React.ReactNode }) {
     [commit],
   );
 
+  // D-106: 방장이 시작 전(scheduled) 방에 봇을 수동 추가한다(최대 정원 6명)
+  const addBots = useCallback(
+    (leagueId: string, count = 1) => {
+      const prev = stateRef.current;
+      const league = prev.leagues.find((l) => l.id === leagueId);
+      if (!league) return { ok: false, error: 'not_found' as SimpleError };
+      if (league.ownerId !== prev.currentUserId) {
+        return { ok: false, error: 'not_owner' as SimpleError };
+      }
+      if (league.closedAt) return { ok: false, error: 'already_closed' as SimpleError };
+      if (league.status !== 'scheduled') {
+        return { ok: false, error: 'not_scheduled' as SimpleError };
+      }
+      const usedIds = new Set(
+        prev.members.filter((m) => m.leagueId === leagueId).map((m) => m.userId),
+      );
+      const free = Math.max(0, 6 - usedIds.size);
+      const want = Math.min(Math.max(1, Math.floor(count) || 1), free);
+      if (want <= 0) return { ok: true, added: 0 };
+      let seq = prev.seq;
+      const users = [...prev.users];
+      const members = [...prev.members];
+      const strategies = ['random', 'trend', 'hold'] as const;
+      let added = 0;
+      for (let i = 0; i < want; i++) {
+        let bot = users.find((u) => u.isBot && !usedIds.has(u.id));
+        if (!bot) {
+          seq += 1;
+          bot = {
+            id: `u_bot_${seq}`,
+            nickname: `봇 ${seq}`,
+            isBot: true,
+            botStrategy: strategies[seq % strategies.length],
+          };
+          users.push(bot);
+        }
+        usedIds.add(bot.id);
+        members.push({
+          id: memberIdOf(leagueId, bot.id),
+          leagueId,
+          userId: bot.id,
+          cash: league.initialCash,
+          holdings: [],
+          joinedAt: nowKstIso(),
+        });
+        added += 1;
+      }
+      commit({ ...prev, seq, users, members });
+      return { ok: true, added };
+    },
+    [commit],
+  );
+
   // ---------- admin ----------
   const adminLogin = useCallback(
     (password: string, actorRaw: string) => {
@@ -1486,6 +1540,7 @@ export function MockProvider({ children }: { children: React.ReactNode }) {
     useCard: async (leagueId, slot, targetUserId) => useCard(leagueId, slot, targetUserId),
     resetCards: async (leagueId) => resetCards(leagueId),
     closeLeagueByOwner: async (leagueId) => closeLeagueByOwner(leagueId),
+    addBots: async (leagueId, count) => addBots(leagueId, count),
     adminLogin: async (password, actor) => adminLogin(password, actor),
     adminLogout: async () => adminLogout(),
     toggleAllowLeagueCreation: async () => toggleAllowLeagueCreation(),

@@ -573,6 +573,20 @@ export async function rpcDeleteMyLeague(
   return { ok: data === true, error: null };
 }
 
+export async function rpcAddMyBots(
+  sb: SupabaseClient,
+  leagueId: string,
+  count = 1,
+): Promise<{ count: number; error: DbErrorInfo | null }> {
+  // add_my_bots(p_league_id uuid, p_count smallint) returns integer — 방장·시작 전 방 봇 수동 추가(D-106)
+  const { data, error } = await sb.rpc('add_my_bots', {
+    p_league_id: leagueId,
+    p_count: count,
+  });
+  if (error) return { count: 0, error: parseDbError(error) };
+  return { count: typeof data === 'number' ? data : Number(data ?? 0), error: null };
+}
+
 export async function rpcStartTmLeague(
   sb: SupabaseClient,
   leagueId: string,

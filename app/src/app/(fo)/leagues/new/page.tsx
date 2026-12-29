@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMock } from '@/lib/mock/MockProvider';
 import { useI18n } from '@/lib/i18n/I18nProvider';
-import { ToggleSwitch, useToast } from '@/components/ui';
+import { useToast } from '@/components/ui';
 import { kstDatePlus, type LeagueType } from '@/lib/mock/data';
 
 const RECOMMENDED = [
@@ -34,8 +34,6 @@ export default function NewLeaguePage() {
   const [cardsPerDay, setCardsPerDay] = useState('2');
   const [sameTargetLimit, setSameTargetLimit] = useState('1');
   const [nearbyCount, setNearbyCount] = useState('5');
-  const [botFill, setBotFill] = useState(false);
-  const [botCount, setBotCount] = useState('1');
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -122,8 +120,9 @@ export default function NewLeaguePage() {
       cardsPerDay: Number(cardsPerDay),
       sameTargetLimit: Number(sameTargetLimit),
       nearbyCount: Number(nearbyCount),
-      botFill,
-      botCount: Number(botCount),
+      // D-106: 방 생성 화면에서는 봇 자동 채우기를 쓰지 않는다(방 만든 뒤 상세에서 방장이 추가)
+      botFill: false,
+      botCount: 1,
     });
     if (res.ok && res.leagueId) {
       showToast(t('new.submit'));
@@ -451,36 +450,6 @@ export default function NewLeaguePage() {
               </select>
               <div className="mt-1 text-xs text-[#6B5A42]">{t('new.nearbyHint')}</div>
             </div>
-          </section>
-
-          <section className="pixel-panel space-y-3 p-4">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <div className="font-bold text-navy">🤖 {t('new.botsTitle')}</div>
-                <div className="mt-0.5 text-xs text-[#6B5A42]">{t('new.botsHint')}</div>
-              </div>
-              <ToggleSwitch checked={botFill} onChange={setBotFill} label={t('new.botsTitle')} />
-            </div>
-            {botFill && (
-              <div>
-                <label className="mb-1 block text-sm font-bold text-navy" htmlFor="bot-count">
-                  {t('new.botsCount')}
-                </label>
-                <select
-                  id="bot-count"
-                  className="pixel-input pixel-select"
-                  value={botCount}
-                  onChange={(e) => setBotCount(e.target.value)}
-                >
-                  {[1, 2, 3, 4, 5].map((n) => (
-                    <option key={n} value={n}>
-                      {n}
-                      {t('new.unit.people')}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
           </section>
 
           {submitError && (

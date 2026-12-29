@@ -1272,6 +1272,41 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
     [getSb, loadFromDb],
   );
 
+  // D-106: 방장이 시작 전(scheduled) 방에 봇을 수동 추가한다(rpc add_my_bots)
+  const addBots = useCallback(
+    async (leagueId: string, count = 1) => {
+      try {
+        const sb = getSb();
+        const want = Math.max(1, Math.floor(count) || 1);
+        let added = 0;
+        for (let i = 0; i < want; i++) {
+          const res = await db.rpcAddMyBots(sb, leagueId, 1);
+          if (res.error) {
+            const c = res.error.code;
+            if (c === 'err.db.not_owner') return { ok: false, added, error: 'not_owner' as SimpleError };
+            if (c === 'err.db.already_started') {
+              return { ok: false, added, error: 'not_scheduled' as SimpleError };
+            }
+            if (c === 'err.db.league_closed') {
+              return { ok: false, added, error: 'already_closed' as SimpleError };
+            }
+            if (c === 'err.db.league_not_found') {
+              return { ok: false, added, error: 'not_found' as SimpleError };
+            }
+            return { ok: false, added, error: 'not_configured' as SimpleError };
+          }
+          if (res.count <= 0) break;
+          added += res.count;
+        }
+        await loadFromDb({ catalog: false });
+        return { ok: true, added };
+      } catch {
+        return { ok: false, error: 'not_configured' as SimpleError };
+      }
+    },
+    [getSb, loadFromDb],
+  );
+
   /* ---------------- BO (인증 API + 서버 액션) ---------------- */
   const adminLogin = useCallback(async (password: string, actorRaw: string): Promise<AdminLoginResult> => {
     try {
@@ -1455,6 +1490,7 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
       useCard,
       resetCards,
       closeLeagueByOwner,
+      addBots,
       adminLogin,
       adminLogout,
       toggleAllowLeagueCreation,
@@ -1498,6 +1534,7 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
     useCard,
     resetCards,
     closeLeagueByOwner,
+    addBots,
     adminLogin,
     adminLogout,
     toggleAllowLeagueCreation,
