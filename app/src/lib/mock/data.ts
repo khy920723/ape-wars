@@ -1102,18 +1102,20 @@ export function kstDatePlus(days: number) {
 }
 
 /** ISO 시각 문자열을 Asia/Seoul 날짜(YYYY-MM-DD)로 변환한다. 이미 +09:00 오프셋이면 그대로 자른다. */
+const KST_OFFSET_RE = /\+09(?::?00)?$/;
+
 export function kstDateOf(iso: string | null | undefined, fallback = ''): string {
   if (!iso) return fallback;
-  if (/^\d{4}-\d{2}-\d{2}/.test(iso) && /[+-]\d{2}:?\d{2}$/.test(iso)) return iso.slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}/.test(iso) && KST_OFFSET_RE.test(iso)) return iso.slice(0, 10);
   const t = Date.parse(iso);
   if (!Number.isFinite(t)) return iso.slice(0, 10) || fallback;
   return new Date(t + 9 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
-/** ISO 시각 문자열을 Asia/Seoul 'YYYY-MM-DD HH:mm'로 표시한다. */
+/** ISO 시각 문자열을 Asia/Seoul 'YYYY-MM-DD HH:mm'로 표시한다. (+09:00로 표기된 문자열만 그대로 자른다) */
 export function formatKstDateTime(iso: string | null | undefined): string {
   if (!iso) return '';
-  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(iso) && /[+-]\d{2}:?\d{2}$/.test(iso)) {
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(iso) && KST_OFFSET_RE.test(iso)) {
     return iso.slice(0, 16).replace('T', ' ');
   }
   const t = Date.parse(iso);
