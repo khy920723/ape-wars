@@ -1,0 +1,865 @@
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { useMock } from '@/lib/mock/MockProvider';
+import { useI18n } from '@/lib/i18n/I18nProvider';
+import { Modal, useToast } from '@/components/ui';
+import {
+  AntAvatar,
+  CardBackArt,
+  CardIcon,
+  RobotAvatar,
+} from '@/components/PixelSprite';
+import {
+  CardEffectOverlay,
+  type OverlayPayload,
+  type PeekHolding,
+} from '@/components/CardEffectOverlay';
+import {
+  CARD_CODES,
+  CARD_META,
+  MOCK_CARD_DAY,
+  type CardCode,
+  type CardSlot,
+} from '@/lib/mock/data';
+
+function addDays(dateStr: string, days: number) {
+  const d = new Date(`${dateStr.slice(0, 10)}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+function formatDateTimeShort(iso: string) {
+  return iso.slice(0, 16).replace('T', ' ');
+}
+
+export default function LeagueDetailPage() {
+  const params = useParams<{ id: string }>();
+  const leagueId = typeof params?.id === 'string' ? params.id : '';
+  const {
+    state,
+    hydrated,
+    currentUser,
+    getLeague,
+    getTheme,
+    getStock,
+    getMembers,
+    getMember,
+    getUser,
+    getRanking,
+    getCardState,
+    getActiveEffects,
+    ensureCards,
+    pickCard,
+    useCard,
+    resetCards,
+    closeLeagueByOwner,
+  } = useMock();
+  const { t, formatWon, formatPct, changeClass } = useI18n();
+  const { showToast } = useToast();
+
+  const [overlay, setOverlay] = useState<OverlayPayload | null>(null);
+  const [targetSlot, setTargetSlot] = useState<number | null>(null);
+  const [testMode, setTestMode] = useState<'use' | 'receive'>('use');
+  const [closeConfirm, setCloseConfirm] = useState(false);
+  const [origin, setOrigin] = useState('');
+
+  useEffect(() => {
+    setOrigin(window.location.origin);
+  }, []);
+
+  const deleted = state.deletedLeagueIds.includes(leagueId);
+  const league = getLeague(leagueId);
+
+  useEffect(() => {
+    if (hydrated && league && league.status === 'active') {
+      ensureCards(leagueId);
+    }
+  }, [hydrated, league, leagueId, ensureCards, currentUser.id]);
+
+  const ranking = useMemo(() => getRanking(leagueId), [getRanking, leagueId, state.members, state.orders, state.stocks, state.currentUserId]);
+  const me = ranking.find((r) => r.isMe);
+  const theme = league ? getTheme(league.themeId) : undefined;
+  const members = league ? getMembers(league.id) : [];
+  const cardState = getCardState(leagueId);
+  const myEffects = getActiveEffects(leagueId);
+
+  const cardHandlers = useMemo(() => {
+    const todayEvents = state.events.filter(
+      (e) => e.leagueId === leagueId && e.cardDay === MOCK_CARD_DAY,
+    );
+    return {
+      sameTargetUsed: (targetUserId: string, code: CardCode) => {
+        if (code === 'peek') return 0;
+        return todayEvents.filter(
+          (e) =>
+            (e.kind === 'applied' || e.kind === 'blocked') &&
+            e.actorUserId === currentUser.id &&
+            e.targetUserId === targetUserId,
+        ).length;
+      },
+      receivedCount: (targetUserId: string) =>
+        todayEvents.filter(
+          (e) =>
+            (e.kind === 'applied' || e.kind === 'blocked') &&
+            e.targetUserId === targetUserId &&
+            e.cardCode !== 'shield',
+        ).length,
+    };
+  }, [state.events, leagueId, currentUser.id]);
+
+  if (!hydrated) {
+    return <div className="pixel-panel p-8 text-center text-[#6B5A42]">···</div>;
+  }
+
+  if (deleted) {
+    return (
+      <div className="pixel-panel mx-auto max-w-lg p-8 text-center">
+        <div className="mb-3 flex justify-center">
+          <RobotAvatar size={58} />
+        </div>
+        <h1 className="font-display text-xl font-bold text-navy">{t('league.deleted')}</h1>
+        <Link href="/" className="pixel-btn mt-4">
+          {t('common.backLobby')}
+        </Link>
+      </div>
+    );
+  }
+
+  if (!league) {
+    return (
+      <div className="pixel-panel mx-auto max-w-lg p-8 text-center">
+        <h1 className="font-display text-xl font-bold text-navy">{t('league.notFound')}</h1>
+        <Link href="/" className="pixel-btn mt-4">
+          {t('common.backLobby')}
+        </Link>
+      </div>
+    );
+  }
+
+  const myMember = getMember(leagueId);
+  if (!myMember) {
+    return (
+      <div className="pixel-panel mx-auto max-w-lg space-y-3 p-8 text-center">
+        <h1 className="font-display text-xl font-bold text-navy">{league.name}</h1>
+        {league.status === 'scheduled' ? (
+          <>
+            <p className="text-sm text-[#5A4A35]">{t('join.desc', { code: league.inviteCode })}</p>
+            <Link href={`/join/${league.inviteCode}`} className="pixel-btn">
+              {t('join.enter', { name: league.name })}
+            </Link>
+          </>
+        ) : (
+          <p className="text-sm text-[#5A4A35]">{t('trade.err.closed')}</p>
+        )}
+        <Link href="/" className="pixel-btn pixel-btn-cream">
+          {t('common.backLobby')}
+        </Link>
+      </div>
+    );
+  }
+  if (!me) return null;
+
+  const pickedCount = cardState ? cardState.slots.filter((s) => s.picked).length : 0;
+  const isOwner = league.ownerId === currentUser.id;
+  const humanCount = members.filter((m) => !getUser(m.userId)?.isBot).length;
+  const botsToJoin = league.botFill
+    ? Math.min(league.botCount, Math.max(0, 6 - humanCount))
+    : 0;
+  const inviteLink = origin ? `${origin}/join/${league.inviteCode}` : `/join/${league.inviteCode}`;
+  const deleteDate =
+    league.status === 'closed'
+      ? addDays(league.closedAt || league.endDate || '2026-12-29', 30)
+      : null;
+
+  const copyText = async (text: string, toastKey: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(t(toastKey));
+    } catch {
+      showToast(t('league.copyFail'));
+    }
+  };
+
+  const cardErrMessage = (error?: string) => {
+    if (!error) return t('cardErr.unknown');
+    if (error === 'pick_limit') return t('cardErr.pick_limit', { n: league.cardsPerDay });
+    const key = `cardErr.${error}`;
+    const msg = t(key);
+    return msg === key ? t('cardErr.unknown') : msg;
+  };
+
+  const handlePick = (slot: CardSlot) => {
+    if (slot.picked) return;
+    const res = pickCard(leagueId, slot.slot);
+    if (res.ok && res.cardCode) {
+      showToast(t('league.cardPicked', { name: t(`card.${res.cardCode}.name`) }));
+      if (res.cardCode === 'shield') {
+        setTimeout(() => showToast(t('league.shieldOn')), 1000);
+      }
+    } else {
+      showToast(cardErrMessage(res.error));
+    }
+  };
+
+  const openTargetModal = (slotNum: number) => {
+    setTargetSlot(slotNum);
+  };
+
+  const peekHoldingsFor = (targetUserId: string): PeekHolding[] => {
+    const targetMember = getMember(leagueId, targetUserId);
+    if (!targetMember) return [];
+    return targetMember.holdings.map((h) => ({
+      name: getStock(h.stockId)?.name ?? h.stockId,
+      quantity: h.quantity,
+    }));
+  };
+
+  const handleUseOn = (targetUserId: string) => {
+    if (targetSlot == null) return;
+    const slot = cardState?.slots.find((s) => s.slot === targetSlot);
+    if (!slot) return;
+    const res = useCard(leagueId, targetSlot, targetUserId);
+    if (!res.ok) {
+      showToast(cardErrMessage(res.error));
+      return;
+    }
+    const targetUser = getUser(targetUserId);
+    const botSuffix = targetUser?.isBot ? ` [${t('common.bot')}]` : '';
+    const code = res.cardCode ?? slot.cardCode;
+    setOverlay({
+      id: Date.now(),
+      cardCode: code,
+      mode: 'use',
+      fromName: currentUser.nickname,
+      targetName: `${targetUser?.nickname ?? ''}${botSuffix}`,
+      blocked: res.blocked,
+      lockedStockName: res.lockedStockName,
+      peekHoldings: code === 'peek' ? peekHoldingsFor(targetUserId) : undefined,
+      peekTargetName: targetUser?.nickname,
+    });
+    setTargetSlot(null);
+  };
+
+  const runTest = (code: CardCode) => {
+    const opponents = ranking.filter((r) => !r.isMe);
+    const firstOpponent = opponents[0];
+    if (testMode === 'use') {
+      const botSuffix = firstOpponent?.user.isBot ? ` [${t('common.bot')}]` : '';
+      setOverlay({
+        id: Date.now(),
+        cardCode: code,
+        mode: 'test',
+        fromName: currentUser.nickname,
+        targetName: code === 'shield' ? currentUser.nickname : `${firstOpponent?.user.nickname ?? ''}${botSuffix}`,
+        lockedStockName:
+          code === 'stock_lock'
+            ? getStock(firstOpponent?.member.holdings[0]?.stockId ?? '')?.name ?? '삼성전자'
+            : undefined,
+        peekHoldings:
+          code === 'peek' && firstOpponent
+            ? peekHoldingsFor(firstOpponent.member.userId)
+            : undefined,
+        peekTargetName: firstOpponent?.user.nickname,
+      });
+    } else {
+      setOverlay({
+        id: Date.now(),
+        cardCode: code,
+        mode: 'receive',
+        fromName: firstOpponent ? `${firstOpponent.user.nickname}${firstOpponent.user.isBot ? ` [${t('common.bot')}]` : ''}` : '상대',
+        targetName: currentUser.nickname,
+        blocked: false,
+        lockedStockName: code === 'stock_lock' ? '삼성전자' : undefined,
+      });
+    }
+  };
+
+  const targetSlotData = targetSlot != null ? cardState?.slots.find((s) => s.slot === targetSlot) : null;
+  const targetOpponents = ranking.filter((r) => !r.isMe);
+
+  const handleCloseByOwner = () => {
+    const res = closeLeagueByOwner(leagueId);
+    setCloseConfirm(false);
+    if (res.ok) showToast(t('league.closeDone'));
+    else showToast(t(res.error === 'not_owner' ? 'edit.err.not_owner' : 'league.closedMsg'));
+  };
+
+  const statusBadgeClass =
+    league.status === 'active'
+      ? 'pixel-badge-red'
+      : league.status === 'scheduled'
+        ? 'pixel-badge-gold'
+        : 'pixel-badge-navy';
+
+  return (
+    <div className="space-y-4">
+      {/* Top summary row */}
+      <div className="grid gap-4 lg:grid-cols-[1.44fr_1fr]">
+        <div className="space-y-4">
+          {/* My ranking summary */}
+          <section className="pixel-panel p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="mr-1 font-display text-xl font-bold text-navy sm:text-2xl">
+                  {league.name}
+                </h1>
+                <span className={`pixel-badge ${statusBadgeClass}`}>{t(`status.${league.status}`)}</span>
+                <span className="pixel-badge pixel-badge-cream">{t(`type.${league.leagueType}`)}</span>
+                {theme && (
+                  <span className="pixel-badge pixel-badge-gold">{theme.name}</span>
+                )}
+              </div>
+              <div className="font-pixel text-[11px] text-[#6B5A42]">
+                {t('league.myRank', { rank: me.rank, total: ranking.length })}
+              </div>
+            </div>
+            <div className="mt-2 flex flex-wrap items-end gap-x-3 gap-y-1">
+              <span className="font-display text-[26px] font-bold text-up sm:text-[34px]">
+                {formatWon(me.total)}
+              </span>
+              <span className={`font-display text-xl font-bold sm:text-2xl ${changeClass(me.returnPct)}`}>
+                {formatPct(me.returnPct)}
+              </span>
+              <span className="mb-1 font-pixel text-[11px] text-[#6B5A42]">
+                {league.status === 'closed' ? t('league.finalRanking') : t('league.totalAsset')}
+              </span>
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2 font-pixel text-[11px] text-[#6B5A42]">
+              <span>
+                {t('league.initialCash')}: {formatWon(league.initialCash)}
+              </span>
+              <span>·</span>
+              <span>{t('league.settingsSummary', { n: league.cardsPerDay, limit: league.sameTargetLimit, nearby: league.nearbyCount })}</span>
+            </div>
+            {league.editedAt && (
+              <div className="mt-2 inline-flex border-2 border-[#B8860B] bg-[#FFF3C4] px-2 py-1 font-pixel text-[11px] font-bold text-[#7A5A18]">
+                ✎ {t('league.edited', { date: formatDateTimeShort(league.editedAt) })}
+              </div>
+            )}
+            {league.status === 'scheduled' && (
+              <div className="mt-3 border-2 border-[#B99A5B] bg-[#FDF1D7] px-3 py-2 text-sm">
+                <div className="font-bold text-navy">
+                  {t('league.startPending', {
+                    date:
+                      league.leagueType === 'live'
+                        ? league.startDate ?? ''
+                        : `${league.tmStartDate ?? ''} (${league.tmTradingDays}${t('common.days')})`,
+                  })}
+                </div>
+                {botsToJoin > 0 && (
+                  <div className="mt-1 text-[#5A4A35]">🤖 {t('league.botsWillJoin', { n: botsToJoin })}</div>
+                )}
+                {members.length <= 1 && (
+                  <div className="mt-1 text-[#8A6A1F]">🎟 {t('league.inviteShare')}</div>
+                )}
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {isOwner && (
+                    <Link href={`/leagues/${league.id}/edit`} className="pixel-btn pixel-btn-sm">
+                      ✎ {t('league.edit')}
+                    </Link>
+                  )}
+                  <Link href={`/leagues/${league.id}/trade`} className="pixel-btn pixel-btn-navy pixel-btn-sm">
+                    {t('nav.trade')} →
+                  </Link>
+                </div>
+              </div>
+            )}
+            {league.status === 'active' && isOwner && (
+              <div className="mt-3">
+                <button type="button" className="pixel-btn pixel-btn-red pixel-btn-sm" onClick={() => setCloseConfirm(true)}>
+                  ⏹ {t('league.closeByOwner')}
+                </button>
+              </div>
+            )}
+            {league.status === 'closed' && (
+              <div className="mt-3 border-2 border-[#1B243B] bg-[#E7EAF3] px-3 py-2 text-sm">
+                <div className="font-bold text-navy">
+                  🏁 {t('league.finalRanking')} ·{' '}
+                  {t(
+                    league.closedReason === 'admin'
+                      ? 'league.closedReason.admin'
+                      : league.closedReason === 'owner'
+                        ? 'league.closedReason.owner'
+                        : 'league.closedReason.auto',
+                  )}
+                </div>
+                {league.closedAt && (
+                  <div className="mt-0.5 font-pixel text-[11px] text-[#5A4A35]">
+                    {t('league.closedAt', { date: formatDateTimeShort(league.closedAt) })}
+                  </div>
+                )}
+                {deleteDate && (
+                  <div className="mt-1 text-xs text-[#8A3A1F]">
+                    🗑 {t('league.deleteNotice', { date: deleteDate })}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+
+          {/* Today's cards */}
+          {league.status === 'active' && (
+            <section className="pixel-panel relative p-4 pt-7 sm:p-5 sm:pt-8">
+              <div className="absolute -top-3 left-1/2 -translate-x-1/2">
+                <div className="ribbon whitespace-nowrap font-display text-sm sm:text-base">
+                  {t('league.todayCards', { n: league.cardsPerDay })}
+                </div>
+              </div>
+
+              <div className="mt-1 grid grid-cols-5 gap-1.5 sm:gap-3">
+                {(cardState?.slots ?? []).map((slot) => {
+                  const picked = slot.picked;
+                  const code = slot.cardCode;
+                  return (
+                    <div key={slot.slot} className="flex flex-col items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handlePick(slot)}
+                        disabled={picked}
+                        aria-label={
+                          picked
+                            ? t(`card.${code}.name`)
+                            : t('league.pickHint')
+                        }
+                        className="relative aspect-[2/3] w-full [perspective:900px] disabled:cursor-default"
+                      >
+                        <div
+                          className={`relative h-full w-full transition-transform duration-500 [transform-style:preserve-3d] ${
+                            picked ? '[transform:rotateY(180deg)]' : 'hover:-translate-y-1'
+                          }`}
+                        >
+                          {/* back */}
+                          <div className="absolute inset-0 overflow-hidden border-[3px] border-[#3A2C18] bg-[#1B2A52] p-1 shadow-[3px_3px_0_0_rgba(58,44,24,0.4)] [backface-visibility:hidden]">
+                            <CardBackArt />
+                          </div>
+                          {/* front */}
+                          <div
+                            className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 overflow-hidden border-[3px] bg-[#FFF9E8] p-1 shadow-[3px_3px_0_0_rgba(58,44,24,0.4)] [backface-visibility:hidden] [transform:rotateY(180deg)] sm:gap-1 sm:p-2"
+                            style={{ borderColor: CARD_META[code].color }}
+                          >
+                            <CardIcon code={code} size={34} />
+                            <div className="text-center font-pixel text-[10px] font-bold leading-tight text-navy sm:text-[12px]">
+                              {t(`card.${code}.name`)}
+                            </div>
+                            <div className="hidden text-center text-[9px] leading-tight text-[#5A4A35] sm:line-clamp-3 sm:block">
+                              {t(`card.${code}.desc`)}
+                            </div>
+                          </div>
+                        </div>
+                      </button>
+
+                      <div className="flex min-h-[34px] w-full flex-col items-center gap-1">
+                        {picked && !slot.used && code !== 'shield' && (
+                          <button
+                            type="button"
+                            className="pixel-btn pixel-btn-sm min-h-[34px] w-full px-1 py-0.5 text-[11px] sm:text-xs"
+                            onClick={() => openTargetModal(slot.slot)}
+                          >
+                            {t('league.useCard')}
+                          </button>
+                        )}
+                        {picked && !slot.used && code === 'shield' && (
+                          <span className="pixel-badge pixel-badge-gold w-full justify-center text-center text-[10px]">
+                            {t('card.shield.name')} ON
+                          </span>
+                        )}
+                        {picked && slot.used && (
+                          <span
+                            className={`pixel-badge w-full justify-center text-center text-[9px] ${
+                              slot.blockedByShield ? 'pixel-badge-blue' : 'pixel-badge-navy'
+                            }`}
+                          >
+                            {slot.blockedByShield ? t('overlay.blockedTitle') : '✓'}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                <span className="pixel-badge pixel-badge-cream">
+                  {t('league.pickedCount', { picked: pickedCount, n: league.cardsPerDay })}
+                </span>
+                {pickedCount < league.cardsPerDay && (
+                  <span className="font-pixel text-[11px] text-[#6B5A42]">{t('league.pickHint')}</span>
+                )}
+                <button
+                  type="button"
+                  className="pixel-btn pixel-btn-cream pixel-btn-sm"
+                  onClick={() => {
+                    resetCards(leagueId);
+                    showToast(t('league.dealAgainToast'));
+                  }}
+                >
+                  ↻ {t('league.dealAgain')}
+                </button>
+              </div>
+
+              {/* Probability disclosure */}
+              <div className="pixel-inset mt-3 p-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <span className="font-pixel text-[11px] font-bold text-navy">
+                    {t('league.probTitle')}
+                  </span>
+                  <span className="font-pixel text-[10px] text-[#6B5A42]">{t('league.refreshHint')}</span>
+                </div>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {state.cardTypes
+                    .filter((c) => c.isEnabled)
+                    .map((c) => (
+                      <span key={c.code} className="pixel-chip bg-cream">
+                        <CardIcon code={c.code} size={18} />
+                        <span className="font-pixel text-[11px]">
+                          {t(`card.${c.code}.name`)} <b>{c.probability}%</b>
+                        </span>
+                      </span>
+                    ))}
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* Card test & effects (active only) */}
+          {league.status === 'active' && (
+            <section className="pixel-panel p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="font-display font-bold text-navy">✨ {t('league.cardTestTitle')}</div>
+                  <div className="text-xs text-[#6B5A42]">{t('league.cardTestDesc')}</div>
+                </div>
+                <div className="flex gap-1">
+                  {(['use', 'receive'] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setTestMode(m)}
+                      className={`min-h-[40px] border-2 border-[#3A2C18] px-2.5 text-xs font-bold ${
+                        testMode === m ? 'bg-gold text-navy' : 'bg-[#FDF1D7] text-[#5A4A35]'
+                      }`}
+                    >
+                      {t(m === 'use' ? 'league.modeUse' : 'league.modeReceive')}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
+                {CARD_CODES.map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => runTest(code)}
+                    className="flex min-h-[76px] flex-col items-center justify-center gap-1 border-[3px] border-[#3A2C18] bg-[#FFFDF5] px-1 py-2 shadow-[0_3px_0_0_#B99A5B] hover:-translate-y-0.5 hover:bg-[#FFF3C4] active:translate-y-0.5"
+                    style={{ borderBottomColor: '#3A2C18' }}
+                  >
+                    <CardIcon code={code} size={36} />
+                    <span className="font-pixel text-[10px] font-bold leading-tight text-navy">
+                      {t(`card.${code}.name`)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="pixel-divider my-4" />
+
+              <div className="font-display text-sm font-bold text-navy">
+                ⚡ {t('league.todayEffects')}
+              </div>
+              {myEffects.length === 0 ? (
+                <div className="mt-1 text-xs text-[#6B5A42]">{t('league.effectsEmpty')}</div>
+              ) : (
+                <ul className="mt-2 space-y-1.5">
+                  {myEffects.map((eff) => {
+                    const from = getUser(eff.fromUserId);
+                    const isShield = eff.cardCode === 'shield';
+                    return (
+                      <li
+                        key={eff.id}
+                        className="flex flex-wrap items-center gap-2 border-2 border-[#B99A5B] bg-[#FDF1D7] px-2 py-1.5 text-sm"
+                      >
+                        <CardIcon code={eff.cardCode} size={22} />
+                        <span className="font-bold text-navy">{t(`card.${eff.cardCode}.name`)}</span>
+                        <span className="text-xs text-[#5A4A35]">
+                          {isShield
+                            ? t('league.shieldReady', { n: 1 })
+                            : t('league.effectFrom', { name: from?.nickname ?? '?' })}
+                        </span>
+                        <span className="ml-auto font-pixel text-[10px] text-[#8A6A1F]">
+                          {t('league.effectsExpire')}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          )}
+        </div>
+
+        {/* Right column: ranking + info */}
+        <div className="space-y-4">
+          <section className="pixel-panel p-4 sm:p-5">
+            <div className="mb-2 flex items-center gap-2">
+              <span className="font-display text-lg font-bold text-navy">
+                🏆 {t('league.returnRanking')}
+              </span>
+              {league.status === 'closed' && (
+                <span className="pixel-badge pixel-badge-navy">{t('league.finalRanking')}</span>
+              )}
+            </div>
+            <ol className="space-y-1.5">
+              {ranking.map((row) => {
+                const highlight = row.isMe;
+                return (
+                  <li
+                    key={row.member.id}
+                    className={`flex items-center gap-2 border-2 px-2 py-1.5 ${
+                      highlight
+                        ? 'border-[#B8860B] bg-[#FFF3C4] shadow-[2px_2px_0_0_#B8860B]'
+                        : 'border-transparent border-b-[#D8C79E]'
+                    }`}
+                  >
+                    <RankMark rank={row.rank} />
+                    {row.user.isBot ? <RobotAvatar size={34} /> : <AntAvatar size={34} />}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1 font-bold text-navy">
+                        <span className="truncate">{row.user.nickname}</span>
+                        {highlight && (
+                          <span className="font-pixel text-xs text-[#8A6A1F]">
+                            ({t('common.me')})
+                          </span>
+                        )}
+                        {row.user.isBot && (
+                          <span className="pixel-badge pixel-badge-blue text-[10px]">
+                            [{t('common.bot')}]
+                          </span>
+                        )}
+                      </div>
+                      {row.user.isBot && row.user.botStrategy && (
+                        <div className="font-pixel text-[10px] text-[#6B5A42]">
+                          {t(`league.botStrategy.${row.user.botStrategy}`)}
+                        </div>
+                      )}
+                      {league.status !== 'scheduled' && (
+                        <div className="font-pixel text-[10px] text-[#6B5A42]">
+                          {formatWon(row.total)}
+                        </div>
+                      )}
+                    </div>
+                    <span className={`font-display text-lg font-bold ${changeClass(row.returnPct)}`}>
+                      {league.status === 'scheduled' ? '—' : formatPct(row.returnPct)}
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+
+          <section className="pixel-panel space-y-2 p-4 sm:p-5">
+            <div className="font-display text-lg font-bold text-navy">📋 {t('league.info')}</div>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-sm">
+              <dt className="font-pixel text-[11px] text-[#6B5A42]">{t('league.period')}</dt>
+              <dd className="font-bold text-navy">
+                {league.leagueType === 'live'
+                  ? `${league.startDate} ~ ${league.endDate}`
+                  : t('league.tmPeriod', {
+                      start: league.tmStartDate ?? '',
+                      days: league.tmTradingDays ?? 0,
+                      min: league.tmDayMinutes ?? 0,
+                    })}
+              </dd>
+              <dt className="font-pixel text-[11px] text-[#6B5A42]">{t('league.status')}</dt>
+              <dd>
+                <span className={`pixel-badge ${statusBadgeClass}`}>{t(`status.${league.status}`)}</span>
+              </dd>
+              <dt className="font-pixel text-[11px] text-[#6B5A42]">{t('league.members')}</dt>
+              <dd className="font-bold text-navy">
+                {members.length} / 6
+                {league.status === 'scheduled' && botsToJoin > 0 && (
+                  <span className="ml-1 font-pixel text-[10px] font-normal text-[#6B5A42]">
+                    (+{t('common.bot')} {botsToJoin})
+                  </span>
+                )}
+              </dd>
+              <dt className="font-pixel text-[11px] text-[#6B5A42]">{t('league.initialCash')}</dt>
+              <dd className="font-bold text-navy">{formatWon(league.initialCash)}</dd>
+              <dt className="font-pixel text-[11px] text-[#6B5A42]">{t('league.inviteCode')}</dt>
+              <dd>
+                <span className="inline-block border-2 border-[#3A2C18] bg-gold px-2 py-0.5 font-display font-bold tracking-widest text-navy">
+                  {league.inviteCode}
+                </span>
+              </dd>
+            </dl>
+            <div className="pixel-inset p-2 font-pixel text-[10px] break-all text-[#5A4A35]">
+              {inviteLink}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="pixel-btn pixel-btn-sm"
+                onClick={() => copyText(league.inviteCode, 'league.codeCopied')}
+              >
+                📋 {t('league.copyCode')}
+              </button>
+              <button
+                type="button"
+                className="pixel-btn pixel-btn-navy pixel-btn-sm"
+                onClick={() =>
+                  copyText(
+                    `${window.location.origin}/join/${league.inviteCode}`,
+                    'league.linkCopied',
+                  )
+                }
+              >
+                🔗 {t('league.copyLink')}
+              </button>
+            </div>
+            <div className="pt-1 text-[11px] text-[#6B5A42]">{t('trade.priceNote')}</div>
+          </section>
+        </div>
+      </div>
+
+      {/* Target modal */}
+      <Modal
+        open={targetSlot != null && targetSlotData != null}
+        onClose={() => setTargetSlot(null)}
+        title={
+          targetSlotData
+            ? `${t('league.chooseTarget')} · ${t(`card.${targetSlotData.cardCode}.name`)}`
+            : t('league.chooseTarget')
+        }
+      >
+        {targetSlotData && (
+          <div className="space-y-2">
+            <p className="text-sm text-[#5A4A35]">{t('league.targetNearby')}</p>
+            <ul className="space-y-1.5">
+              {targetOpponents.map((row) => {
+                const code = targetSlotData.cardCode;
+                const targetMember = row.member;
+                const activeTargetEffects = state.effects.filter(
+                  (e) =>
+                    e.leagueId === leagueId &&
+                    e.targetMemberId === targetMember.id &&
+                    e.cardDay === MOCK_CARD_DAY &&
+                    !e.consumed,
+                );
+                let disableReason: string | null = null;
+                if (code !== 'peek' && cardHandlers.sameTargetUsed(row.user.id, code) >= league.sameTargetLimit) {
+                  disableReason = t('league.targetLimit', { limit: league.sameTargetLimit });
+                } else if (cardHandlers.receivedCount(row.user.id) >= 3) {
+                  disableReason = t('league.targetFull');
+                } else if (code === 'stock_lock') {
+                  const available = targetMember.holdings.some(
+                    (h) =>
+                      !activeTargetEffects.some(
+                        (e) => e.cardCode === 'stock_lock' && e.stockId === h.stockId,
+                      ),
+                  );
+                  if (!available) disableReason = t('league.targetNoHolding');
+                } else {
+                  const same =
+                    code === 'peek'
+                      ? activeTargetEffects.some(
+                          (e) => e.cardCode === 'peek' && e.fromUserId === currentUser.id,
+                        )
+                      : activeTargetEffects.some((e) => e.cardCode === code);
+                  if (same) disableReason = t('league.targetSame');
+                }
+                return (
+                  <li key={row.member.id}>
+                    <button
+                      type="button"
+                      disabled={!!disableReason}
+                      onClick={() => handleUseOn(row.user.id)}
+                      className="flex min-h-[54px] w-full items-center gap-2 border-[3px] border-[#3A2C18] bg-[#FFFDF5] px-3 py-2 text-left shadow-[0_3px_0_0_#B99A5B] disabled:cursor-not-allowed disabled:bg-[#E8DFC8] disabled:opacity-70"
+                    >
+                      {row.user.isBot ? <RobotAvatar size={32} /> : <AntAvatar size={32} />}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1 font-bold text-navy">
+                          <span>{row.user.nickname}</span>
+                          {row.user.isBot && (
+                            <span className="pixel-badge pixel-badge-blue text-[10px]">
+                              [{t('common.bot')}]
+                            </span>
+                          )}
+                          <span className="font-pixel text-[10px] text-[#6B5A42]">
+                            #{row.rank}
+                          </span>
+                        </div>
+                        <div className="font-pixel text-[10px] text-[#6B5A42]">
+                          {disableReason ?? `${formatPct(row.returnPct)} · ${formatWon(row.total)}`}
+                        </div>
+                      </div>
+                      <span className="font-pixel text-xs text-[#8A6A1F]">
+                        {disableReason ? '✕' : '→'}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                className="pixel-btn pixel-btn-cream pixel-btn-sm"
+                onClick={() => setTargetSlot(null)}
+              >
+                {t('common.cancel')}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Close confirm modal */}
+      <Modal
+        open={closeConfirm}
+        onClose={() => setCloseConfirm(false)}
+        title={t('league.closeByOwner')}
+        footer={
+          <>
+            <button
+              type="button"
+              className="pixel-btn pixel-btn-cream"
+              onClick={() => setCloseConfirm(false)}
+            >
+              {t('common.cancel')}
+            </button>
+            <button type="button" className="pixel-btn pixel-btn-red" onClick={handleCloseByOwner}>
+              {t('common.confirm')}
+            </button>
+          </>
+        }
+      >
+        <p className="text-sm text-[#5A4A35]">{t('league.closeConfirm')}</p>
+      </Modal>
+
+      {overlay && <CardEffectOverlay payload={overlay} onClose={() => setOverlay(null)} />}
+    </div>
+  );
+}
+
+function RankMark({ rank }: { rank: number }) {
+  if (rank <= 3) {
+    const bg =
+      rank === 1 ? '#F5C542' : rank === 2 ? '#C7D0E0' : '#D08A4E';
+    const border = rank === 1 ? '#B8860B' : rank === 2 ? '#7A8599' : '#8A4B1E';
+    return (
+      <div
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-[3px] font-display text-sm font-bold text-[#2A2318] shadow-[2px_2px_0_0_rgba(0,0,0,0.3)]"
+        style={{ backgroundColor: bg, borderColor: border }}
+      >
+        {rank}
+      </div>
+    );
+  }
+  return (
+    <div className="flex h-8 w-8 shrink-0 items-center justify-center border-[3px] border-[#3A2C18] bg-[#FDF1D7] font-display text-sm font-bold text-[#5A4A35]">
+      {rank}
+    </div>
+  );
+}
