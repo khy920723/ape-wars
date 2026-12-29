@@ -23,8 +23,10 @@ export default function TradePage() {
     getStock,
     getMember,
     getActiveEffects,
+    getCardState,
     placeOrder,
     getUser,
+    isLive,
   } = useMock();
   const { t, formatWon, formatPct, changeClass } = useI18n();
   const { showToast } = useToast();
@@ -104,7 +106,9 @@ export default function TradePage() {
   const feeBomb = myEffects.find((e) => e.cardCode === 'fee_bomb');
 
   const todayOrderCount = state.orders.filter(
-    (o) => o.memberId === myMember.id && o.cardDay === MOCK_CARD_DAY,
+    (o) =>
+      o.memberId === myMember.id &&
+      o.cardDay === (getCardState(leagueId)?.cardDay ?? MOCK_CARD_DAY),
   ).length;
   const orderBlocked = !!orderBlock && todayOrderCount >= 1;
 
@@ -198,8 +202,8 @@ export default function TradePage() {
     }
   };
 
-  const executeOrder = () => {
-    const res = placeOrder(leagueId, stock.id, side, qtyNum);
+  const executeOrder = async () => {
+    const res = await placeOrder(leagueId, stock.id, side, qtyNum);
     setConfirmOpen(false);
     if (res.ok) {
       const sideLabel = t(side === 'buy' ? 'trade.buy' : 'trade.sell');
@@ -500,7 +504,9 @@ export default function TradePage() {
             📰 {t('trade.newsTitle')}
           </h2>
           <span className="pixel-badge pixel-badge-cream">{stock.name}</span>
-          <span className="pixel-badge pixel-badge-gold text-[10px]">{t('trade.newsMock')}</span>
+          <span className="pixel-badge pixel-badge-gold text-[10px]">
+            {isLive ? t('data.live') : t('trade.newsMock')}
+          </span>
         </div>
         {league.leagueType === 'time_machine' ? (
           <p className="text-sm text-[#5A4A35]">{t('trade.tmNoNews')}</p>

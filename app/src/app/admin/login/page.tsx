@@ -8,13 +8,14 @@ import { PackageAntLogo } from '@/components/PixelSprite';
 
 export default function AdminLoginPage() {
   const router = useRouter();
-  const { adminSession, adminReady, adminLogin } = useMock();
+  const { adminSession, adminReady, adminLogin, isLive } = useMock();
   const [password, setPassword] = useState('');
   const [actor, setActor] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
   const [blockedUntil, setBlockedUntil] = useState<number | null>(null);
   const [nowTick, setNowTick] = useState(0);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (adminReady && adminSession) router.replace('/admin');
@@ -26,20 +27,28 @@ export default function AdminLoginPage() {
     return () => clearInterval(t);
   }, [blockedUntil]);
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     setError(null);
-    const res = adminLogin(password, actor);
-    if (res.ok) {
-      router.replace('/admin');
-      return;
-    }
-    if (res.error === 'blocked') {
-      setBlockedUntil(res.blockedUntil ?? Date.now() + 15 * 60 * 1000);
-      setError('잠시 후 다시 시도하세요. 15분 동안 로그인이 막혔어요.');
-    } else {
-      setRemaining(res.remaining ?? null);
-      setError('비밀번호가 맞지 않아요.');
+    setBusy(true);
+    try {
+      const res = await adminLogin(password, actor);
+      if (res.ok) {
+        router.replace('/admin');
+        return;
+      }
+      if (res.error === 'blocked') {
+        setBlockedUntil(res.blockedUntil ?? Date.now() + 15 * 60 * 1000);
+        setError('잠시 후 다시 시도하세요. 15분 동안 로그인이 막혔어요.');
+      } else if (res.error === 'not_configured') {
+        setError(res.message ?? '관리자 로그인 설정이 아직 완료되지 않았어요.');
+      } else {
+        setRemaining(res.remaining ?? null);
+        setError('비밀번호가 맞지 않아요.');
+      }
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -55,7 +64,9 @@ export default function AdminLoginPage() {
         <div className="flex flex-col items-center gap-2 text-center">
           <PackageAntLogo size={70} />
           <h1 className="font-display text-xl font-bold text-navy">개미대전 운영 관리자 로그인</h1>
-          <p className="font-pixel text-[11px] text-[#6B5A42]">BACK OFFICE (BO) · 목업</p>
+          <p className="font-pixel text-[11px] text-[#6B5A42]">
+            BACK OFFICE (BO) · {isLive ? '실연동' : '목업'}
+          </p>
         </div>
 
         <div>
@@ -95,12 +106,21 @@ export default function AdminLoginPage() {
           </div>
         )}
 
-        <button type="submit" className="pixel-btn w-full py-3 text-lg">
+        <button type="submit" disabled={busy} className="pixel-btn w-full py-3 text-lg">
           로그인
         </button>
 
         <div className="border-2 border-[#B99A5B] bg-[#FDF1D7] p-3 font-pixel text-[11px] leading-relaxed text-[#5A4A35]">
-          <div>· 목업 비밀번호: <b className="text-navy">admin</b></div>
+          {!isLive && (
+            <div>
+              · 목업 비밀번호: <b className="text-navy">admin</b>
+            </div>
+          )}
+          {isLive && (
+            <div>
+              · 실연동 서버의 관리자 비밀번호 설정값으로 로그인해요.
+            </div>
+          )}
           <div>· 세션 쿠키로 브라우저를 닫을 때까지 유지됩니다(D-062).</div>
           <div>· 5회 연속 실패하면 15분 동안 막힙니다(S6).</div>
           <div>· 어드민 세션은 게임에 참여할 수 없습니다(D-065·D-087).</div>

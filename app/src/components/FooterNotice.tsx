@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useI18n } from '@/lib/i18n/I18nProvider';
+import { useMock } from '@/lib/mock/MockProvider';
 
 /* D-099: 20×16 도트 비상구(EXIT) 픽셀 아이콘 — 초록 판 + 달리는 사람 + 열린 문 */
 const EXIT_PALETTE: Record<string, string> = {
@@ -57,6 +58,7 @@ const EXIT_PATHS: { color: string; d: string }[] = ['o', 'g', 'w', 'y'].map((ch)
 
 export function FooterNotice() {
   const { t } = useI18n();
+  const { isLive } = useMock();
   const pathname = usePathname() || '';
 
   // BO(/admin*)에서는 비상구 버튼을 숨긴다 — FO 하단 푸터에만 노출
@@ -69,6 +71,13 @@ export function FooterNotice() {
       <Link href="/terms" className="text-gold underline decoration-dotted underline-offset-2">
         {t('notice.terms')}
       </Link>
+      <span className="mx-2 text-gold/70">·</span>
+      <span
+        className={`font-pixel text-[10px] ${isLive ? 'text-[#9BE7B0]' : 'text-cream/70'}`}
+        title={isLive ? 'Supabase 실연동' : '하드코딩 예시 데이터(D-096 폴백)'}
+      >
+        {isLive ? t('data.live') : t('data.example')}
+      </span>
 
       <span className="absolute right-2 top-1/2 -translate-y-1/2 sm:right-3">
         <Link

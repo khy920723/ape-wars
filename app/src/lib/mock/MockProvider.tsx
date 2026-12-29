@@ -9,6 +9,8 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { isSupabaseConfigured } from '@/lib/supabase/config';
+import { useLiveBackend } from '@/lib/supabase/live';
 import {
   AdminAction,
   AdminActionType,
@@ -79,7 +81,9 @@ export type SimpleError =
   | 'target_limit'
   | 'target_full'
   | 'same_effect'
-  | 'no_holding';
+  | 'no_holding'
+  | 'max_leagues'
+  | 'not_configured';
 
 export type OrderError =
   | 'not_found'
@@ -110,6 +114,26 @@ export interface PickCardResult {
   ok: boolean;
   error?: SimpleError;
   cardCode?: CardCode;
+  cards?: { slot: number; cardCode: CardCode }[];
+}
+
+export interface AdminSession {
+  actor: string;
+  loggedInAt: string;
+}
+
+export interface AdminLoginResult {
+  ok: boolean;
+  error?: 'wrong' | 'blocked' | 'not_configured';
+  remaining?: number;
+  blockedUntil?: number;
+  message?: string;
+}
+
+export interface UpdateNicknameResult {
+  ok: boolean;
+  error?: SimpleError;
+  recoveryCode?: string;
 }
 
 export interface UseCardResult {
@@ -146,12 +170,18 @@ export interface JoinResult {
   leagueName?: string;
 }
 
-interface MockContextValue {
+export interface MockContextValue {
   state: MockState;
   hydrated: boolean;
   currentUser: User;
-  adminSession: { actor: string; loggedInAt: string } | null;
+  adminSession: AdminSession | null;
   adminReady: boolean;
+  /** D-096: true = 실제 Supabase 실연동, false = 하드코딩 예시 데이터 폴백 */
+  isLive: boolean;
+  liveError?: string | null;
+  refreshLive?: () => Promise<void>;
+  reissueRecoveryCode: () => Promise<{ ok: boolean; code?: string; error?: SimpleError }>;
+  linkDevice: (code: string) => Promise<{ ok: boolean; nickname?: string; error?: SimpleError }>;
   getUser: (userId: string) => User | undefined;
   getStock: (stockId: string) => Stock | undefined;
   getTheme: (themeId: string) => { id: string; name: string; stockIds: string[] } | undefined;
@@ -163,11 +193,11 @@ interface MockContextValue {
   getCardState: (leagueId: string, userId?: string) => CardState | undefined;
   getActiveEffects: (leagueId: string, userId?: string) => MockState['effects'];
   getLeagueOrders: (leagueId: string, userId?: string) => Order[];
-  ensureCards: (leagueId: string) => void;
+  ensureCards: (leagueId: string) => Promise<void>;
   switchUser: (userId: string) => void;
-  updateNickname: (name: string) => { ok: boolean; error?: SimpleError };
-  createLeague: (input: CreateLeagueInput) => { ok: boolean; leagueId?: string; error?: SimpleError };
-  joinLeague: (code: string) => JoinResult;
+  updateNickname: (name: string) => Promise<UpdateNicknameResult>;
+  createLeague: (input: CreateLeagueInput) => Promise<{ ok: boolean; leagueId?: string; error?: SimpleError }>;
+  joinLeague: (code: string) => Promise<JoinResult>;
   editLeague: (
     leagueId: string,
     patch: {
@@ -178,27 +208,25 @@ interface MockContextValue {
       tmStartDate?: string;
       tmTradingDays?: number;
     },
-  ) => { ok: boolean; error?: SimpleError };
+  ) => Promise<{ ok: boolean; error?: SimpleError }>;
   placeOrder: (
     leagueId: string,
     stockId: string,
     side: 'buy' | 'sell',
     quantity: number,
-  ) => OrderResult;
-  pickCard: (leagueId: string, slot: number) => PickCardResult;
-  useCard: (leagueId: string, slot: number, targetUserId: string) => UseCardResult;
-  resetCards: (leagueId: string) => void;
-  closeLeagueByOwner: (leagueId: string) => { ok: boolean; error?: SimpleError };
-  adminLogin: (
-    password: string,
-    actor: string,
-  ) => { ok: boolean; error?: 'wrong' | 'blocked'; remaining?: number; blockedUntil?: number };
-  adminLogout: () => void;
-  toggleAllowLeagueCreation: () => void;
-  toggleStockSuspend: (stockId: string) => { ok: boolean };
-  forceCloseLeague: (leagueId: string, reason: string) => { ok: boolean; error?: SimpleError };
-  deleteLeague: (leagueId: string, reason: string) => { ok: boolean; error?: SimpleError };
-  saveCardTypes: (next: CardType[]) => { ok: boolean; error?: SimpleError };
+  ) => Promise<OrderResult>;
+  pickCard: (leagueId: string, slot: number) => Promise<PickCardResult>;
+  pickCards: (leagueId: string, slots: number[]) => Promise<PickCardResult>;
+  useCard: (leagueId: string, slot: number, targetUserId: string) => Promise<UseCardResult>;
+  resetCards: (leagueId: string) => Promise<void>;
+  closeLeagueByOwner: (leagueId: string) => Promise<{ ok: boolean; error?: SimpleError }>;
+  adminLogin: (password: string, actor: string) => Promise<AdminLoginResult>;
+  adminLogout: () => Promise<void>;
+  toggleAllowLeagueCreation: () => Promise<void>;
+  toggleStockSuspend: (stockId: string) => Promise<{ ok: boolean }>;
+  forceCloseLeague: (leagueId: string, reason: string) => Promise<{ ok: boolean; error?: SimpleError }>;
+  deleteLeague: (leagueId: string, reason: string) => Promise<{ ok: boolean; error?: SimpleError }>;
+  saveCardTypes: (next: CardType[]) => Promise<{ ok: boolean; error?: SimpleError }>;
   resetMockData: () => void;
 }
 
@@ -265,6 +293,8 @@ function buildAction(
 }
 
 export function MockProvider({ children }: { children: React.ReactNode }) {
+  const liveEnabled = isSupabaseConfigured();
+  const liveValue = useLiveBackend(liveEnabled);
   const [state, setState] = useState<MockState>(() => createInitialState());
   const stateRef = useRef<MockState>(state);
   const [hydrated, setHydrated] = useState(false);
@@ -279,6 +309,10 @@ export function MockProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (liveEnabled) {
+      setHydrated(true);
+      return;
+    }
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
@@ -303,7 +337,7 @@ export function MockProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || liveEnabled) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
@@ -312,6 +346,10 @@ export function MockProvider({ children }: { children: React.ReactNode }) {
   }, [state, hydrated]);
 
   useEffect(() => {
+    if (liveEnabled) {
+      setAdminReady(true);
+      return;
+    }
     try {
       const raw = sessionStorage.getItem(ADMIN_SESSION_KEY);
       if (raw) setAdminSession(JSON.parse(raw));
@@ -1387,12 +1425,14 @@ export function MockProvider({ children }: { children: React.ReactNode }) {
     }
   }, [commit]);
 
-  const value: MockContextValue = {
+  const value: MockContextValue = liveValue ?? {
     state,
     hydrated,
     currentUser,
     adminSession,
     adminReady,
+    isLive: false,
+    liveError: null,
     getUser,
     getStock,
     getTheme,
@@ -1404,24 +1444,36 @@ export function MockProvider({ children }: { children: React.ReactNode }) {
     getCardState,
     getActiveEffects,
     getLeagueOrders,
-    ensureCards,
+    ensureCards: async (leagueId: string) => ensureCards(leagueId),
     switchUser,
-    updateNickname,
-    createLeague,
-    joinLeague,
-    editLeague,
-    placeOrder,
-    pickCard,
-    useCard,
-    resetCards,
-    closeLeagueByOwner,
-    adminLogin,
-    adminLogout,
-    toggleAllowLeagueCreation,
-    toggleStockSuspend,
-    forceCloseLeague,
-    deleteLeague,
-    saveCardTypes,
+    reissueRecoveryCode: async () => ({ ok: false, error: 'not_configured' as SimpleError }),
+    linkDevice: async () => ({ ok: false, error: 'not_configured' as SimpleError }),
+    updateNickname: async (name: string) => updateNickname(name),
+    createLeague: async (input: CreateLeagueInput) => createLeague(input),
+    joinLeague: async (code: string) => joinLeague(code),
+    editLeague: async (leagueId, patch) => editLeague(leagueId, patch),
+    placeOrder: async (leagueId, stockId, side, quantity) =>
+      placeOrder(leagueId, stockId, side, quantity),
+    pickCard: async (leagueId, slot) => pickCard(leagueId, slot),
+    pickCards: async (leagueId, slots) => {
+      const cards: { slot: number; cardCode: CardCode }[] = [];
+      for (const s of slots) {
+        const r = pickCard(leagueId, s);
+        if (!r.ok) return r;
+        if (r.cardCode) cards.push({ slot: s, cardCode: r.cardCode });
+      }
+      return { ok: true, cards, cardCode: cards[cards.length - 1]?.cardCode };
+    },
+    useCard: async (leagueId, slot, targetUserId) => useCard(leagueId, slot, targetUserId),
+    resetCards: async (leagueId) => resetCards(leagueId),
+    closeLeagueByOwner: async (leagueId) => closeLeagueByOwner(leagueId),
+    adminLogin: async (password, actor) => adminLogin(password, actor),
+    adminLogout: async () => adminLogout(),
+    toggleAllowLeagueCreation: async () => toggleAllowLeagueCreation(),
+    toggleStockSuspend: async (stockId) => toggleStockSuspend(stockId),
+    forceCloseLeague: async (leagueId, reason) => forceCloseLeague(leagueId, reason),
+    deleteLeague: async (leagueId, reason) => deleteLeague(leagueId, reason),
+    saveCardTypes: async (next) => saveCardTypes(next),
     resetMockData,
   };
 

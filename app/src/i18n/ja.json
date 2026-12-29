@@ -399,5 +399,10 @@
   "season.autumn": "秋",
   "season.winter": "冬",
   "season.toggle": "季節テーマ切替（自動・春・夏・秋・冬）",
-  "ticker.label": "本日の相場"
+  "ticker.label": "本日の相場",
+  "data.live": "実連携",
+  "data.example": "サンプルデータ",
+  "err.maxActiveLeagues": "参加できる部屋は最大2つです。終了してからもう一度お試しください。",
+  "join.liveJoinTitle": "招待コードで参加",
+  "join.liveJoinDesc": "招待コード {code} でリーグに参加します。参加するとリーグ画面に移動します。"
 }

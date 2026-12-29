@@ -456,8 +456,8 @@ export default function AdminDashboardPage() {
               </div>
               <ToggleSwitch
                 checked={!state.admin.allowLeagueCreation}
-                onChange={() => {
-                  toggleAllowLeagueCreation();
+                onChange={async () => {
+                  await toggleAllowLeagueCreation();
                   showToast(
                     state.admin.allowLeagueCreation
                       ? '방 생성 금지: ON (새 방을 만들 수 없어요)'

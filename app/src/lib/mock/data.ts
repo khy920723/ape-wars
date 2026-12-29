@@ -86,6 +86,9 @@ export interface Member {
   holdings: Holding[];
   joinedAt: string;
   finalReturn?: number | null;
+  /** 실연동 모드에서 서버 랭킹(league_ranking)이 준 수익률(%)·순위 */
+  liveReturn?: number | null;
+  livePos?: number | null;
 }
 
 export interface League {
@@ -140,6 +143,9 @@ export interface CardSlot {
   targetMemberId?: string | null;
   targetStockId?: string | null;
   blockedByShield?: boolean;
+  /** 실연동: card_draws.id (use_card의 p_draw_id), 방패 소모 여부 */
+  drawId?: string;
+  shieldConsumed?: boolean;
 }
 
 export interface CardState {

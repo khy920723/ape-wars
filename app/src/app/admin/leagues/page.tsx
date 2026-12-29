@@ -32,14 +32,14 @@ export default function AdminLeaguesPage() {
     setModalError(null);
   };
 
-  const confirmModal = () => {
+  const confirmModal = async () => {
     if (!modal) return;
     if (!reason.trim()) {
       setModalError('사유를 입력해 주세요.');
       return;
     }
     if (modal.type === 'close') {
-      const res = forceCloseLeague(modal.leagueId, reason);
+      const res = await forceCloseLeague(modal.leagueId, reason);
       if (res.ok) {
         showToast(`강제 중지했어요: ${modal.leagueName}`);
         setModal(null);
@@ -51,7 +51,7 @@ export default function AdminLeaguesPage() {
         setModalError('기록을 남기지 못해 실행하지 않았어요.');
       }
     } else {
-      const res = deleteLeague(modal.leagueId, reason);
+      const res = await deleteLeague(modal.leagueId, reason);
       if (res.ok) {
         showToast(`방을 삭제했어요: ${modal.leagueName}`);
         setModal(null);

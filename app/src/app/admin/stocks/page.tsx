@@ -79,8 +79,8 @@ export default function AdminStocksPage() {
                     <div className="flex items-center justify-center gap-2">
                       <ToggleSwitch
                         checked={stock.isSuspended}
-                        onChange={() => {
-                          toggleStockSuspend(stock.id);
+                        onChange={async () => {
+                          await toggleStockSuspend(stock.id);
                           showToast(
                             stock.isSuspended
                               ? `${stock.name} 거래정지 해제`

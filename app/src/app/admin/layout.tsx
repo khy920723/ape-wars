@@ -32,7 +32,7 @@ const SEASON_LABEL: Record<SeasonMode, string> = {
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || '';
   const router = useRouter();
-  const { adminSession, adminReady, adminLogout } = useMock();
+  const { adminSession, adminReady, adminLogout, isLive } = useMock();
   const { mode: seasonMode, season, cycleMode } = useSeason();
   const isLogin = pathname === '/admin/login';
 
@@ -115,8 +115,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <button
               type="button"
               className="pixel-btn pixel-btn-navy pixel-btn-sm min-h-[44px] border-[#3A2C18]"
-              onClick={() => {
-                adminLogout();
+              onClick={async () => {
+                await adminLogout();
                 router.replace('/admin/login');
               }}
             >
@@ -131,7 +131,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </div>
       </main>
       <footer className="relative z-[45] pb-6 text-center font-pixel text-[10px] text-[#7A6A52]">
-        BO 목업 · 개입 기록은 추가만 되고 수정·삭제하지 않습니다 · 어드민 세션은 게임에 참여할 수 없습니다(D-065·D-087)
+        BO {isLive ? '실연동' : '목업 · 개입 기록은 추가만 되고 수정·삭제하지 않습니다'} · 어드민 세션은 게임에 참여할 수 없습니다(D-065·D-087)
       </footer>
     </div>
   );

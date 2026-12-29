@@ -282,6 +282,220 @@ export function SeasonLayer() {
       }
     };
 
+    /* ---------------- 버튼·인풋 윗면 계절 입자 더미 (상호작용) --------------
+     * - 화면 안에 보이는 버튼·인풋(최대 30개)의 윗면(top edge)에 얇은 도트 더미(3~6px)를 쌓는다.
+     * - 포인터가 스치거나 클릭·포커스하면 그 더미가 포인터 이동 방향으로 흩날려 떨어진다.
+     * - DOM 스캔은 0.5초 간격(리사이즈·스크롤 시 120ms 간격)으로만 하고,
+     *   캔버스는 pointer-events: none 이라 클릭·텍스트를 가로지 않는다.
+     * - coarse(터치)·prefers-reduced-motion 에서는 포인터 반발을 끄다. */
+    const SURFACE_SELECTOR = '.pixel-btn, button, input, textarea, select, .pixel-input';
+    const MAX_SURFACES = 30;
+    const MAX_DOTS_PER_SURFACE = 16;
+    const surfaceTones =
+      season === 'spring'
+        ? SPRING_TONES
+        : season === 'summer'
+          ? SUMMER_TONES
+          : season === 'autumn'
+            ? AUTUMN_TONES
+            : WINTER_TONES;
+    const surfaceMinSize = season === 'summer' || season === 'winter' ? 2 : 3;
+    const surfaceMaxSize = season === 'winter' ? 4 : 5;
+    const surfaceStep = surfaceMinSize;
+
+    interface SurfaceDot {
+      rx: number;
+      layer: number;
+      size: number;
+      tone: number;
+      phase: number;
+    }
+    interface SurfaceTarget {
+      el: Element;
+      left: number;
+      top: number;
+      width: number;
+      height: number;
+      dots: SurfaceDot[];
+      wasInside: boolean;
+    }
+    const surfaces: SurfaceTarget[] = [];
+    let lastScanAt = -10000;
+    let emitScatter:
+      | ((x: number, y: number, vx: number, vy: number, size: number, tone: number) => void)
+      | null = null;
+
+    const maxDotsFor = (width: number) => clamp(Math.round(width / 10), 4, MAX_DOTS_PER_SURFACE);
+    const makeDot = (size: number, tone: number): SurfaceDot => ({
+      rx: 0,
+      layer: Math.random() < 0.4 ? 1 : 0,
+      size: clamp(size, surfaceMinSize, surfaceMaxSize),
+      tone,
+      phase: Math.random() * Math.PI * 2,
+    });
+
+    const seedDots = (s: SurfaceTarget) => {
+      const count = clamp(Math.round(s.width / 20), 2, 9);
+      s.dots = [];
+      for (let i = 0; i < count; i++) {
+        const d = makeDot(
+          surfaceMinSize + Math.floor(Math.random() * (surfaceMaxSize - surfaceMinSize + 1)),
+          Math.floor(Math.random() * surfaceTones.length),
+        );
+        d.rx = clamp((i + 0.5 + (Math.random() - 0.5) * 0.7) / count, 0.02, 0.98);
+        s.dots.push(d);
+      }
+    };
+
+    const scanSurfaces = (minGap = 500) => {
+      const now = performance.now();
+      if (now - lastScanAt < minGap) return;
+      lastScanAt = now;
+      const els = document.querySelectorAll<HTMLElement>(SURFACE_SELECTOR);
+      let count = 0;
+      const seen: Array<{ el: Element; left: number; top: number; width: number; height: number }> = [];
+      for (const el of Array.from(els)) {
+        if (count >= MAX_SURFACES) break;
+        if (el.closest('header') || el.closest('.season-layer')) continue;
+        if (el.getAttribute('aria-hidden') === 'true') continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 16 || r.height < 12) continue;
+        if (r.bottom < -4 || r.top > H + 4 || r.right < 0 || r.left > W) continue;
+        seen.push({ el, left: r.left, top: r.top, width: r.width, height: r.height });
+        count++;
+      }
+      const kept: SurfaceTarget[] = [];
+      for (const r of seen) {
+        const prev = surfaces.find((s) => s.el === r.el);
+        if (prev) {
+          prev.left = r.left;
+          prev.top = r.top;
+          prev.width = r.width;
+          prev.height = r.height;
+          kept.push(prev);
+        } else {
+          const s: SurfaceTarget = { ...r, dots: [], wasInside: false };
+          seedDots(s);
+          kept.push(s);
+        }
+      }
+      surfaces.length = 0;
+      surfaces.push(...kept);
+    };
+
+    const scatterDots = (s: SurfaceTarget, maxCount: number, power: number) => {
+      if (!emitScatter || s.dots.length === 0) return;
+      const n = Math.min(maxCount, s.dots.length);
+      for (let i = 0; i < n; i++) {
+        if (s.dots.length === 0) break;
+        let idx = Math.floor(Math.random() * s.dots.length);
+        if (pointer.x > -9000) {
+          let best = -1;
+          let bestD = Infinity;
+          for (let j = 0; j < s.dots.length; j++) {
+            const dx = s.left + s.dots[j].rx * s.width - pointer.x;
+            const d = Math.abs(dx);
+            if (d < bestD) {
+              bestD = d;
+              best = j;
+            }
+          }
+          if (best >= 0) idx = best;
+        }
+        const dot = s.dots.splice(idx, 1)[0];
+        const x = s.left + dot.rx * s.width;
+        const y = s.top - 1 - dot.size / 2 - dot.layer * surfaceStep;
+        const dirX = clamp(velX / 260, -3.5, 3.5);
+        const dirY = clamp(velY / 260, -2.5, 2.5);
+        const jitter = (Math.random() - 0.5) * 70;
+        emitScatter(
+          x,
+          y,
+          (dirX * 190 + jitter) * power,
+          (dirY * 110 - 35 - Math.random() * 65) * power,
+          dot.size,
+          dot.tone,
+        );
+      }
+    };
+
+    const hoverScatter = () => {
+      if (coarse || reduced) return;
+      if (!pointer.active || pointer.x < -9000) return;
+      const speedNow = Math.hypot(velX, velY);
+      for (const s of surfaces) {
+        const inside =
+          pointer.x >= s.left - 4 &&
+          pointer.x <= s.left + s.width + 4 &&
+          pointer.y >= s.top - 10 &&
+          pointer.y <= s.top + s.height + 4;
+        if (!inside) {
+          s.wasInside = false;
+          continue;
+        }
+        if (s.dots.length > 0) {
+          if (!s.wasInside) {
+            scatterDots(s, Math.min(4, s.dots.length), 0.65);
+          } else if (speedNow > 30) {
+            scatterDots(s, 1, 0.5);
+          }
+        }
+        s.wasInside = true;
+      }
+    };
+
+    const drawSurfaces = () => {
+      for (const s of surfaces) {
+        for (const d of s.dots) {
+          const x = s.left + d.rx * s.width;
+          const y = s.top - 1 - d.size / 2 - d.layer * surfaceStep;
+          drawBlock(ctx, x, y, d.size, surfaceTones[d.tone], d.tone % 3 === 0);
+        }
+      }
+    };
+
+    /** 떨어지는 입자가 버튼·인풋 윗면에 닿으면 더미에 쌓는다(가득 찾면 false → 바닥으로). */
+    const trySettleOnSurface = (
+      x: number,
+      y: number,
+      prevY: number,
+      size: number,
+      tone: number,
+    ): boolean => {
+      for (const s of surfaces) {
+        if (x < s.left + 2 || x > s.left + s.width - 2) continue;
+        if (prevY <= s.top && y >= s.top && y <= s.top + 10) {
+          if (s.dots.length >= maxDotsFor(s.width)) return false;
+          const dot = makeDot(size, tone);
+          dot.rx = clamp((x - s.left) / Math.max(1, s.width), 0.02, 0.98);
+          s.dots.push(dot);
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const onSurfacePointerDown = (e: PointerEvent) => {
+      if (coarse || reduced || e.pointerType === 'touch') return;
+      const target = e.target instanceof Element ? e.target.closest(SURFACE_SELECTOR) : null;
+      if (!target) return;
+      const s = surfaces.find((x) => x.el === target);
+      if (s) scatterDots(s, s.dots.length, 0.85);
+    };
+    const onSurfaceFocusIn = (e: FocusEvent) => {
+      if (coarse || reduced) return;
+      const target = e.target instanceof Element ? e.target.closest(SURFACE_SELECTOR) : null;
+      if (!target) return;
+      const s = surfaces.find((x) => x.el === target);
+      if (s) scatterDots(s, Math.min(s.dots.length, 10), 0.7);
+    };
+    const onSurfaceScrollOrResize = () => scanSurfaces(120);
+    window.addEventListener('pointerdown', onSurfacePointerDown, { passive: true, capture: true });
+    document.addEventListener('focusin', onSurfaceFocusIn, true);
+    window.addEventListener('scroll', onSurfaceScrollOrResize, { passive: true, capture: true });
+    window.addEventListener('resize', onSurfaceScrollOrResize);
+    scanSurfaces(0);
+
     /* ---------------- 봄·가을: 흩날리는 잎 + 하단 더미 ---------------- */
     const setupLeafSeason = () => {
       const tones = season === 'spring' ? SPRING_TONES : AUTUMN_TONES;
@@ -326,6 +540,24 @@ export function SeasonLayer() {
         addPile(Math.random() * W);
       }
 
+      emitScatter = (x, y, vx, vy, size, tone) => {
+        leaves.push({
+          x,
+          y,
+          vx,
+          vy,
+          size: clamp(size + 1, minSize, maxSize),
+          tone,
+          phase: Math.random() * Math.PI * 2,
+          sway: 0,
+          kicked: true,
+          rot: Math.random() * Math.PI,
+          vr: (Math.random() - 0.5) * 8,
+        });
+        const cap = count + maxPile + 80;
+        if (leaves.length > cap) leaves.splice(0, leaves.length - cap);
+      };
+
       const frame = (now: number) => {
         if (!running) return;
         const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
@@ -335,6 +567,9 @@ export function SeasonLayer() {
 
         ctx.clearRect(0, 0, W, H);
         drawTint(ctx, W, H, season);
+        if (performance.now() - lastScanAt > 500) scanSurfaces(500);
+        hoverScatter();
+        drawSurfaces();
 
         const g = groundY();
 
@@ -376,6 +611,7 @@ export function SeasonLayer() {
 
         // 잎 입자 업데이트·그리기
         for (const p of leaves) {
+          const prevY = p.y;
           if (!p.kicked) {
             p.phase += dt * 1.35;
             p.x += (Math.sin(p.phase) * p.sway + (season === 'autumn' ? 9 : 4)) * dt * (reduced ? 0.4 : 1);
@@ -389,6 +625,10 @@ export function SeasonLayer() {
             p.rot += p.vr * dt;
           }
 
+          if (!p.kicked && trySettleOnSurface(p.x, p.y, prevY, p.size, p.tone)) {
+            Object.assign(p, makeLeaf(false));
+            continue;
+          }
           if (p.y >= g - 3) {
             if (pile.length < maxPile) addPile(p.x);
             Object.assign(p, makeLeaf(false));
@@ -429,6 +669,20 @@ export function SeasonLayer() {
       });
       for (let i = 0; i < count; i++) flies.push(makeFly(true));
 
+      emitScatter = (x, y, vx, vy, size, tone) => {
+        if (sparks.length > 140) return;
+        sparks.push({
+          x,
+          y,
+          vx: vx * 0.9,
+          vy: vy * 0.9,
+          life: 0.8,
+          maxLife: 0.8,
+          size: clamp(size, 2, 3),
+          tone,
+        });
+      };
+
       const frame = (now: number) => {
         if (!running) return;
         const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
@@ -438,6 +692,21 @@ export function SeasonLayer() {
 
         ctx.clearRect(0, 0, W, H);
         drawTint(ctx, W, H, season);
+        if (performance.now() - lastScanAt > 500) scanSurfaces(500);
+        hoverScatter();
+        drawSurfaces();
+        // 버튼·인풋 윗면에 물방울이 천천히 맺힌다
+        if (!reduced && surfaces.length > 0 && Math.random() < dt * 3) {
+          const s = surfaces[Math.floor(Math.random() * surfaces.length)];
+          if (s.dots.length < maxDotsFor(s.width)) {
+            const d = makeDot(
+              2 + Math.floor(Math.random() * 2),
+              Math.floor(Math.random() * SUMMER_TONES.length),
+            );
+            d.rx = Math.random();
+            s.dots.push(d);
+          }
+        }
 
         const R = 92;
         const maxSparks = reduced ? 26 : 86;
@@ -592,6 +861,10 @@ export function SeasonLayer() {
       const onResize = () => buildHeights();
       window.addEventListener('resize', onResize);
 
+      emitScatter = (x, y, vx, vy, size, tone) => {
+        spawnBurst(x, y, vx, vy, size, tone);
+      };
+
       const frame = (now: number) => {
         if (!running) return;
         const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
@@ -601,6 +874,9 @@ export function SeasonLayer() {
 
         ctx.clearRect(0, 0, W, H);
         drawTint(ctx, W, H, season);
+        if (performance.now() - lastScanAt > 500) scanSurfaces(500);
+        hoverScatter();
+        drawSurfaces();
 
         const g = groundY();
 
@@ -667,10 +943,17 @@ export function SeasonLayer() {
           }
 
           f.phase += dt * 1.2;
+          const prevY = f.y;
           f.x += Math.sin(f.phase) * 11 * dt * (reduced ? 0.5 : 1);
           f.y += f.vy * dt;
           if (f.x < -10) f.x = W + 6;
           else if (f.x > W + 10) f.x = -6;
+
+          // 버튼·인풋 윗면에 닿으면 얇은 눈 더미로 쌓인다
+          if (trySettleOnSurface(f.x, f.y, prevY, f.size, f.tone)) {
+            Object.assign(f, makeFlake(false));
+            continue;
+          }
 
           const floor = g - heightAt(f.x);
           if (f.y >= floor) {
@@ -723,8 +1006,14 @@ export function SeasonLayer() {
     return () => {
       running = false;
       cancelAnimationFrame(raf);
+      emitScatter = null;
+      surfaces.length = 0;
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerdown', onSurfacePointerDown, true);
+      document.removeEventListener('focusin', onSurfaceFocusIn, true);
+      window.removeEventListener('scroll', onSurfaceScrollOrResize, true);
+      window.removeEventListener('resize', onSurfaceScrollOrResize);
       document.removeEventListener('visibilitychange', onVisibility);
       if (extraCleanup) extraCleanup();
     };

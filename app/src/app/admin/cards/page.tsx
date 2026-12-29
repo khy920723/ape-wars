@@ -50,12 +50,12 @@ export default function AdminCardsPage() {
     );
   };
 
-  const onSave = () => {
+  const onSave = async () => {
     if (!sumValid) {
       setError('켜진 카드 확률 합이 100%여야 저장할 수 있어요.');
       return;
     }
-    const res = saveCardTypes(draft);
+    const res = await saveCardTypes(draft);
     if (res.ok) {
       setError(null);
       showToast('저장했어요. 바꾼 확률은 다음 카드 배분부터 적용돼요.');

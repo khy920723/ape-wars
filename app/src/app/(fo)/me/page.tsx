@@ -19,7 +19,7 @@ function generateRecoveryCode() {
 }
 
 export default function MePage() {
-  const { hydrated, currentUser, state, updateNickname, switchUser } = useMock();
+  const { hydrated, currentUser, state, updateNickname, switchUser, isLive, reissueRecoveryCode } = useMock();
   const { t, lang, setLang } = useI18n();
   const { showToast } = useToast();
 
@@ -37,7 +37,20 @@ export default function MePage() {
     return <div className="pixel-panel p-8 text-center text-[#6B5A42]">···</div>;
   }
 
-  const issueCode = () => {
+  const issueCode = async () => {
+    if (isLive) {
+      const res = await reissueRecoveryCode();
+      if (res.ok && res.code) {
+        const raw = res.code;
+        setCode(`${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8, 12)}`);
+        setConfirmed(false);
+        setReissueOpen(false);
+        showToast(t('me.codeOnce'));
+      } else {
+        showToast(t('trade.err.generic'));
+      }
+      return;
+    }
     const next = generateRecoveryCode();
     setCode(next);
     setConfirmed(false);
@@ -60,9 +73,9 @@ export default function MePage() {
     showToast(t('me.savedToast'));
   };
 
-  const saveNickname = () => {
+  const saveNickname = async () => {
     setNickError(null);
-    const res = updateNickname(nickname);
+    const res = await updateNickname(nickname);
     if (res.ok) showToast(t('lobby.nicknameSaved'));
     else setNickError(t('lobby.nicknameError'));
   };
@@ -89,40 +102,46 @@ export default function MePage() {
           <PackageAntLogo size={46} />
         </div>
 
-        <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_auto]">
-          <input
-            className="pixel-input"
-            value={nickname}
-            maxLength={12}
-            onChange={(e) => setNickname(e.target.value)}
-            aria-label={t('me.nickname')}
-          />
-          <button type="button" className="pixel-btn" onClick={saveNickname}>
-            {t('lobby.nicknameSave')}
-          </button>
-        </div>
-        {nickError && <div className="mt-1 text-xs font-bold text-up">{nickError}</div>}
-        <div className="mt-2 text-xs text-[#6B5A42]">{t('lobby.nicknameDesc')}</div>
+        {(!isLive || !state.nicknameSet) && (
+          <>
+            <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_auto]">
+              <input
+                className="pixel-input"
+                value={nickname}
+                maxLength={12}
+                onChange={(e) => setNickname(e.target.value)}
+                aria-label={t('me.nickname')}
+              />
+              <button type="button" className="pixel-btn" onClick={saveNickname}>
+                {t('lobby.nicknameSave')}
+              </button>
+            </div>
+            {nickError && <div className="mt-1 text-xs font-bold text-up">{nickError}</div>}
+            <div className="mt-2 text-xs text-[#6B5A42]">{t('lobby.nicknameDesc')}</div>
+          </>
+        )}
 
-        <div className="mt-4">
-          <label className="mb-1 block font-pixel text-[11px] text-[#6B5A42]" htmlFor="me-mock-user">
-            {t('me.mockUser')} ({t('user.switchLabel')})
-          </label>
-          <select
-            id="me-mock-user"
-            className="pixel-input pixel-select"
-            value={currentUser.id}
-            onChange={(e) => switchUser(e.target.value)}
-          >
-            {state.users
-              .filter((u) => !u.isBot)
-              .map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.nickname}
-                </option>
-              ))}
-          </select>
-        </div>
+        {!isLive && (
+          <div className="mt-4">
+            <label className="mb-1 block font-pixel text-[11px] text-[#6B5A42]" htmlFor="me-mock-user">
+              {t('me.mockUser')} ({t('user.switchLabel')})
+            </label>
+            <select
+              id="me-mock-user"
+              className="pixel-input pixel-select"
+              value={currentUser.id}
+              onChange={(e) => switchUser(e.target.value)}
+            >
+              {state.users
+                .filter((u) => !u.isBot)
+                .map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.nickname}
+                  </option>
+                ))}
+            </select>
+          </div>
+        )}
       </section>
 
       {/* Language */}
@@ -154,7 +173,7 @@ export default function MePage() {
         <div className="mt-3 border-2 border-[#B8860B] bg-[#FFF3C4] p-2.5 text-xs text-[#5A4A35]">
           <div>• {t('me.deviceNote')}</div>
           <div>• {t('me.failNote')}</div>
-          <div>• {t('me.mockNote')}</div>
+          {!isLive && <div>• {t('me.mockNote')}</div>}
         </div>
 
         {code && !confirmed && (

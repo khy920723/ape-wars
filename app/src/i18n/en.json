@@ -399,5 +399,10 @@
   "season.autumn": "Autumn",
   "season.winter": "Winter",
   "season.toggle": "Switch season theme (auto/spring/summer/autumn/winter)",
-  "ticker.label": "Market ticker"
+  "ticker.label": "Market ticker",
+  "data.live": "Live data",
+  "data.example": "Sample data",
+  "err.maxActiveLeagues": "You can be in up to 2 leagues at a time. Please try again after one closes.",
+  "join.liveJoinTitle": "Join with invite code",
+  "join.liveJoinDesc": "Join the league with invite code {code}. You will be taken to the league screen."
 }

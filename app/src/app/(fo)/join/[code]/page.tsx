@@ -17,6 +17,7 @@ export default function JoinPage() {
   const {
     state,
     hydrated,
+    isLive,
     currentUser,
     getLeague,
     getTheme,
@@ -31,6 +32,7 @@ export default function JoinPage() {
   const [nickname, setNickname] = useState('');
   const [nickError, setNickError] = useState<string | null>(null);
   const [joinError, setJoinError] = useState<string | null>(null);
+  const [joining, setJoining] = useState(false);
 
   const league = state.leagues.find(
     (l) => l.inviteCode.toUpperCase() === code && !state.deletedLeagueIds.includes(l.id),
@@ -44,6 +46,102 @@ export default function JoinPage() {
 
   if (!hydrated) {
     return <div className="pixel-panel p-8 text-center text-[#6B5A42]">···</div>;
+  }
+
+  if (!league && isLive) {
+    // 실연동: RLS상 내가 아직 참가하지 않은 리그는 미리 보이지 않는다.
+    // join_league RPC가 초대 코드 검증·정원 확인·참가를 한 번에 처리하고 리그 행을 돌려준다.
+    const liveJoin = async () => {
+      if (joining) return;
+      setJoinError(null);
+      setJoining(true);
+      try {
+        const res = await joinLeague(code);
+        if (res.ok && res.leagueId) {
+          showToast(t('join.joined'));
+          router.push(`/leagues/${res.leagueId}`);
+          return;
+        }
+        if (res.error === 'already' && res.leagueId) {
+          showToast(t('join.already'));
+          router.push(`/leagues/${res.leagueId}`);
+          return;
+        }
+        if (res.error === 'started') setJoinError(t('join.started'));
+        else if (res.error === 'full') setJoinError(t('join.full'));
+        else if (res.error === 'not_found') setJoinError(t('join.notFound'));
+        else if (res.error === 'max_leagues') setJoinError(t('err.maxActiveLeagues'));
+        else setJoinError(t('trade.err.generic'));
+      } finally {
+        setJoining(false);
+      }
+    };
+
+    const submitLiveNickname = async (e: React.FormEvent) => {
+      e.preventDefault();
+      setNickError(null);
+      const name = nickname.trim();
+      if (name.length < 2 || name.length > 12) {
+        setNickError(t('join.errName'));
+        return;
+      }
+      const nickRes = await updateNickname(name);
+      if (!nickRes.ok) {
+        setNickError(t('join.errName'));
+        return;
+      }
+      await liveJoin();
+    };
+
+    return (
+      <div className="mx-auto max-w-xl space-y-4">
+        <div className="pixel-panel p-5 text-center">
+          <div className="flex justify-center">
+            <PackageAntLogo size={64} />
+          </div>
+          <h1 className="mt-2 font-display text-xl font-bold text-navy">
+            🎟 {t('join.liveJoinTitle')}
+          </h1>
+          <p className="mt-1 text-sm text-[#5A4A35]">
+            {t('join.liveJoinDesc', { code: code || '—' })}
+          </p>
+
+          {!state.nicknameSet ? (
+            <form onSubmit={submitLiveNickname} className="mt-4 space-y-2 text-left">
+              <div className="font-pixel text-[11px] text-[#6B5A42]">{t('join.firstTime')}</div>
+              <input
+                className="pixel-input text-center text-lg"
+                value={nickname}
+                maxLength={12}
+                onChange={(e) => setNickname(e.target.value)}
+                placeholder={t('join.nicknamePlaceholder')}
+              />
+              {nickError && <div className="text-center text-sm font-bold text-up">{nickError}</div>}
+              <button type="submit" disabled={joining} className="pixel-btn w-full py-3 text-lg">
+                {t('join.nicknameSubmit')} →
+              </button>
+            </form>
+          ) : (
+            <button
+              type="button"
+              disabled={joining}
+              className="pixel-btn mt-4 w-full py-3 text-lg"
+              onClick={liveJoin}
+            >
+              {t('lobby.inviteSubmit')} →
+            </button>
+          )}
+          {joinError && (
+            <div className="mt-3 border-2 border-up bg-[#FFE9E8] px-3 py-2 text-sm font-bold text-up">
+              {joinError}
+            </div>
+          )}
+          <Link href="/" className="mt-3 inline-block font-pixel text-[11px] text-[#6B5A42] underline decoration-dotted">
+            ← {t('join.backLobby')}
+          </Link>
+        </div>
+      </div>
+    );
   }
 
   if (!league) {
@@ -78,25 +176,32 @@ export default function JoinPage() {
         })
       : `${league.startDate ?? ''} ~ ${league.endDate ?? ''}`;
 
-  const finishJoin = () => {
-    const res = joinLeague(code);
-    if (res.ok && res.leagueId) {
-      showToast(t('join.joined'));
-      router.push(`/leagues/${res.leagueId}`);
-      return;
+  const finishJoin = async () => {
+    if (joining) return;
+    setJoining(true);
+    try {
+      const res = await joinLeague(code);
+      if (res.ok && res.leagueId) {
+        showToast(t('join.joined'));
+        router.push(`/leagues/${res.leagueId}`);
+        return;
+      }
+      if (res.error === 'already' && res.leagueId) {
+        showToast(t('join.already'));
+        router.push(`/leagues/${res.leagueId}`);
+        return;
+      }
+      if (res.error === 'started') setJoinError(t('join.started'));
+      else if (res.error === 'full') setJoinError(t('join.full'));
+      else if (res.error === 'not_found') setJoinError(t('join.notFound'));
+      else if (res.error === 'max_leagues') setJoinError(t('err.maxActiveLeagues'));
+      else setJoinError(t('trade.err.generic'));
+    } finally {
+      setJoining(false);
     }
-    if (res.error === 'already' && res.leagueId) {
-      showToast(t('join.already'));
-      router.push(`/leagues/${res.leagueId}`);
-      return;
-    }
-    if (res.error === 'started') setJoinError(t('join.started'));
-    else if (res.error === 'full') setJoinError(t('join.full'));
-    else if (res.error === 'not_found') setJoinError(t('join.notFound'));
-    else setJoinError(t('trade.err.generic'));
   };
 
-  const submitNickname = (e: React.FormEvent) => {
+  const submitNickname = async (e: React.FormEvent) => {
     e.preventDefault();
     setNickError(null);
     const name = nickname.trim();
@@ -104,12 +209,12 @@ export default function JoinPage() {
       setNickError(t('join.errName'));
       return;
     }
-    const nickRes = updateNickname(name);
+    const nickRes = await updateNickname(name);
     if (!nickRes.ok) {
       setNickError(t('join.errName'));
       return;
     }
-    finishJoin();
+    await finishJoin();
   };
 
   return (

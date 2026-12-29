@@ -15,6 +15,7 @@ export default function LobbyPage() {
   const {
     state,
     currentUser,
+    isLive,
     updateNickname,
     joinLeague,
     getTheme,
@@ -49,8 +50,8 @@ export default function LobbyPage() {
     { status: 'closed', label: t('lobby.sectionClosed') },
   ];
 
-  const saveNickname = () => {
-    const res = updateNickname(nickname);
+  const saveNickname = async () => {
+    const res = await updateNickname(nickname);
     if (res.ok) {
       showToast(t('lobby.nicknameSaved'));
     } else {
@@ -58,11 +59,11 @@ export default function LobbyPage() {
     }
   };
 
-  const submitInvite = (e: React.FormEvent) => {
+  const submitInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     setInviteError(null);
     setInviteLeagueId(null);
-    const res = joinLeague(code);
+    const res = await joinLeague(code);
     if (res.ok && res.leagueId) {
       showToast(t('lobby.inviteJoined'));
       setInviteOpen(false);
@@ -77,6 +78,8 @@ export default function LobbyPage() {
       setInviteError(t('lobby.inviteStarted'));
     } else if (res.error === 'full') {
       setInviteError(t('lobby.inviteFull'));
+    } else if (res.error === 'max_leagues') {
+      setInviteError(t('err.maxActiveLeagues'));
     } else {
       setInviteError(t('lobby.inviteNotFound'));
     }
@@ -102,24 +105,26 @@ export default function LobbyPage() {
             </div>
           </div>
 
-          <div className="pixel-inset w-full max-w-md p-3">
-            <label className="mb-1 block font-bold text-navy" htmlFor="lobby-nickname">
-              {t('lobby.nicknameTitle')}
-            </label>
-            <div className="flex flex-wrap gap-2">
-              <input
-                id="lobby-nickname"
-                className="pixel-input min-w-[150px] flex-1"
-                value={nickname}
-                maxLength={12}
-                onChange={(e) => setNickname(e.target.value)}
-                placeholder={t('lobby.nicknamePlaceholder')}
-              />
-              <button type="button" className="pixel-btn pixel-btn-sm" onClick={saveNickname}>
-                {t('lobby.nicknameSave')}
-              </button>
+          {(!isLive || !state.nicknameSet) && (
+            <div className="pixel-inset w-full max-w-md p-3">
+              <label className="mb-1 block font-bold text-navy" htmlFor="lobby-nickname">
+                {t('lobby.nicknameTitle')}
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  id="lobby-nickname"
+                  className="pixel-input min-w-[150px] flex-1"
+                  value={nickname}
+                  maxLength={12}
+                  onChange={(e) => setNickname(e.target.value)}
+                  placeholder={t('lobby.nicknamePlaceholder')}
+                />
+                <button type="button" className="pixel-btn pixel-btn-sm" onClick={saveNickname}>
+                  {t('lobby.nicknameSave')}
+                </button>
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-2">

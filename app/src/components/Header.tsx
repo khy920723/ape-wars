@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useMock } from '@/lib/mock/MockProvider';
@@ -21,7 +21,7 @@ const SEASON_ICON: Record<string, string> = {
 
 export function Header() {
   const pathname = usePathname() || '/';
-  const { state, currentUser, switchUser, getLeague, getTheme } = useMock();
+  const { state, currentUser, switchUser, getLeague, getTheme, isLive } = useMock();
   const { t, lang, setLang } = useI18n();
   const { muted, toggleMuted } = useAudio();
   const { showToast } = useToast();
@@ -34,6 +34,15 @@ export function Header() {
   const league = leagueId ? getLeague(leagueId) : undefined;
   const theme = league ? getTheme(league.themeId) : undefined;
   const inLeague = !!league && !state.deletedLeagueIds.includes(league.id);
+
+  const priceDate = useMemo(() => {
+    if (!isLive) return BASE_DATE;
+    let max = '';
+    for (const s of state.stocks) {
+      if (s.baseDate && s.baseDate > max) max = s.baseDate;
+    }
+    return max || BASE_DATE;
+  }, [isLive, state.stocks]);
 
   const navItems = inLeague
     ? [
@@ -107,8 +116,16 @@ export function Header() {
         </nav>
 
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <span
+            className={`pixel-badge ${
+              isLive ? 'pixel-badge-green' : 'pixel-badge-cream'
+            } border-2 border-[#3A2C18] text-[10px]`}
+            title={isLive ? 'Supabase 실연동' : '하드코딩 예시 데이터(D-096 폴백)'}
+          >
+            {isLive ? t('data.live') : t('data.example')}
+          </span>
           <span className="hidden font-pixel text-[11px] text-cream/85 md:inline">
-            {t('head.priceDate', { date: BASE_DATE })}
+            {t('head.priceDate', { date: priceDate })}
           </span>
           {inLeague && league && (
             <button
@@ -121,20 +138,22 @@ export function Header() {
             </button>
           )}
 
-          <select
-            aria-label={t('user.switchLabel')}
-            value={currentUser.id}
-            onChange={(e) => switchUser(e.target.value)}
-            className="pixel-select min-h-[44px] max-w-[120px] cursor-pointer border-[3px] border-[#3A2C18] bg-cream px-2 pr-6 text-sm font-bold text-navy shadow-[2px_2px_0_0_#0A0F1C]"
-          >
-            {state.users
-              .filter((u) => !u.isBot)
-              .map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.nickname}
-                </option>
-              ))}
-          </select>
+          {!isLive && (
+            <select
+              aria-label={t('user.switchLabel')}
+              value={currentUser.id}
+              onChange={(e) => switchUser(e.target.value)}
+              className="pixel-select min-h-[44px] max-w-[120px] cursor-pointer border-[3px] border-[#3A2C18] bg-cream px-2 pr-6 text-sm font-bold text-navy shadow-[2px_2px_0_0_#0A0F1C]"
+            >
+              {state.users
+                .filter((u) => !u.isBot)
+                .map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.nickname}
+                  </option>
+                ))}
+            </select>
+          )}
 
           <Link
             href="/me"

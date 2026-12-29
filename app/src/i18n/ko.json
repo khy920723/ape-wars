@@ -399,5 +399,10 @@
   "season.autumn": "가을",
   "season.winter": "겨울",
   "season.toggle": "계절 테마 전환 (자동·봄·여름·가을·겨울)",
-  "ticker.label": "오늘의 시세"
+  "ticker.label": "오늘의 시세",
+  "data.live": "실연동",
+  "data.example": "예시 데이터",
+  "err.maxActiveLeagues": "참여 가능한 방은 최대 2개예요. 마감된 뒤 다시 만들어 주세요.",
+  "join.liveJoinTitle": "초대 코드로 참여",
+  "join.liveJoinDesc": "초대 코드 {code}로 리그에 참여해요. 참여하면 리그 화면으로 이동해요."
 }

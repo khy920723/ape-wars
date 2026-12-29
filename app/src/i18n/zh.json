@@ -399,5 +399,10 @@
   "season.autumn": "秋天",
   "season.winter": "冬天",
   "season.toggle": "切换季节主题（自动·春·夏·秋·冬）",
-  "ticker.label": "今日行情"
+  "ticker.label": "今日行情",
+  "data.live": "实时联动",
+  "data.example": "示例数据",
+  "err.maxActiveLeagues": "最多只能同时参加 2 个房间。请在一个房间结束后再试。",
+  "join.liveJoinTitle": "用邀请码参加",
+  "join.liveJoinDesc": "用邀请码 {code} 参加房间。参加后会进入房间画面。"
 }

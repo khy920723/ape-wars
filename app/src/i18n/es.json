@@ -399,5 +399,10 @@
   "season.autumn": "Otoño",
   "season.winter": "Invierno",
   "season.toggle": "Cambiar tema de estación (auto/prim/ver/oto/inv)",
-  "ticker.label": "Cotizaciones de hoy"
+  "ticker.label": "Cotizaciones de hoy",
+  "data.live": "Datos en vivo",
+  "data.example": "Datos de ejemplo",
+  "err.maxActiveLeagues": "Puedes participar en hasta 2 ligas a la vez. Inténtalo de nuevo cuando una termine.",
+  "join.liveJoinTitle": "Unirse con código de invitación",
+  "join.liveJoinDesc": "Únete a la liga con el código de invitación {code}. Serás llevado a la pantalla de la liga."
 }

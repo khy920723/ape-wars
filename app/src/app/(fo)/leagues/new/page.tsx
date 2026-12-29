@@ -17,7 +17,7 @@ const RECOMMENDED = [
 
 export default function NewLeaguePage() {
   const router = useRouter();
-  const { state, createLeague } = useMock();
+  const { state, isLive, createLeague } = useMock();
   const { t, formatWon } = useI18n();
   const { showToast } = useToast();
 
@@ -92,7 +92,7 @@ export default function NewLeaguePage() {
     if (Number(sameTargetLimit) > Number(v)) setSameTargetLimit(v);
   };
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitError(null);
     if (!canSubmit) {
@@ -104,7 +104,7 @@ export default function NewLeaguePage() {
       else if (!tmDaysValid) setSubmitError(t('new.tmDaysError'));
       return;
     }
-    const res = createLeague({
+    const res = await createLeague({
       name: nameTrim,
       themeId,
       leagueType,
@@ -130,10 +130,23 @@ export default function NewLeaguePage() {
     else if (res.error === 'name_invalid') setSubmitError(t('new.nameError'));
     else if (res.error === 'cash_invalid') setSubmitError(t('new.cashError'));
     else if (res.error === 'date_invalid') setSubmitError(t('new.dateError'));
+    else if (res.error === 'max_leagues') setSubmitError(t('err.maxActiveLeagues'));
     else setSubmitError(t('trade.err.generic'));
   };
 
   const cashPresets = [1000000, 5000000, 10000000, 30000000, 100000000];
+
+  if (isLive && !state.nicknameSet) {
+    return (
+      <div className="pixel-panel mx-auto max-w-lg space-y-3 p-8 text-center">
+        <h1 className="font-display text-xl font-bold text-navy">{t('start.title')}</h1>
+        <p className="text-sm text-[#5A4A35]">{t('start.desc')}</p>
+        <Link href="/start" className="pixel-btn">
+          {t('start.button')} →
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <form onSubmit={submit} className="space-y-4">

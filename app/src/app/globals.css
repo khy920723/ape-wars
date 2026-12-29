@@ -823,3 +823,89 @@ textarea:focus-visible {
     transition-duration: 1ms !important;
   }
 }
+
+/* ============================================================
+   공통 16비트 도트 상호작용 피드백 (버튼·인풋 통일 — 사용자 요청)
+   - Hover: 골드(#F5C542) 테두리 링 강조 + 미세 밝기
+   - Focus-visible: 골드+네이비 픽셀 아웃라인 글로우
+   - Active/Typing: 살짝 눌린 inset 섀도우
+   - prefers-reduced-motion 존중 · 레이아웃/가독성 영향 없음(outline/inset만 사용)
+   ============================================================ */
+:is(
+    .pixel-btn,
+    .px-btn,
+    .pixel-input,
+    input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']),
+    select,
+    textarea
+  ) {
+  transition: border-color 90ms steps(2, end), box-shadow 90ms steps(2, end),
+    filter 90ms linear, transform 90ms steps(2, end), background-color 90ms steps(2, end);
+}
+
+/* Hover: 골드 테두리 링 + 미세 밝기 반응 */
+:is(.pixel-btn, .px-btn, .pixel-input, button):not(:disabled):hover,
+select:not(:disabled):hover,
+textarea:not(:disabled):hover,
+input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not(:disabled):hover {
+  border-color: #f5c542;
+  outline: 2px solid #f5c542;
+  outline-offset: 1px;
+  filter: brightness(1.05);
+}
+
+/* Focus-visible(키보드): 선명한 골드+네이비 픽셀 아웃라인 글로우 */
+:is(.pixel-btn, .px-btn, button):focus-visible {
+  outline: 3px solid #f5c542;
+  outline-offset: 2px;
+  border-color: #f5c542;
+  filter: brightness(1.05) drop-shadow(0 0 2px #1b243b) drop-shadow(0 0 5px rgba(245, 197, 66, 0.9));
+}
+:is(.pixel-input, select, textarea):focus-visible,
+input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):focus-visible {
+  outline: 3px solid #f5c542;
+  outline-offset: 2px;
+  border-color: #f5c542;
+  box-shadow: inset 2px 2px 0 0 rgba(58, 44, 24, 0.12), 0 0 0 2px #1b243b, 0 0 0 5px rgba(245, 197, 66, 0.85);
+}
+
+/* Active(버튼 눌림) · Typing(인풋 입력 중): 살짝 눌린 inset 섀도우 */
+:is(.pixel-btn, .px-btn, button):not(:disabled):active {
+  border-color: #f5c542;
+  outline: 2px solid #f5c542;
+  outline-offset: 0;
+}
+:is(.pixel-input, select, textarea):not(:disabled):active,
+input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not(:disabled):active {
+  transform: translateY(1px);
+  box-shadow: inset 3px 3px 0 0 rgba(58, 44, 24, 0.28);
+}
+:is(.pixel-input, select, textarea):focus,
+input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):focus {
+  border-color: #f5c542;
+  outline: none;
+  box-shadow: inset 3px 3px 0 0 rgba(58, 44, 24, 0.18), 0 0 0 2px #1b243b, 0 0 0 5px rgba(245, 197, 66, 0.85);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(
+      .pixel-btn,
+      .px-btn,
+      .pixel-input,
+      input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']),
+      select,
+      textarea
+    ) {
+    transition: none !important;
+  }
+  :is(.pixel-btn, .px-btn, button):not(:disabled):hover,
+  :is(.pixel-btn, .px-btn, button):not(:disabled):active,
+  :is(.pixel-input, select, textarea):not(:disabled):active,
+  textarea:not(:disabled):hover,
+  select:not(:disabled):hover,
+  input:not(:disabled):hover,
+  input:not(:disabled):active {
+    transform: none !important;
+    filter: none !important;
+  }
+}

@@ -110,7 +110,7 @@ export default function EditLeaguePage() {
         Number.isInteger(tmDaysNum);
   const canSubmit = nameValid && cashValid && datesValid;
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     if (!canSubmit) {
@@ -119,7 +119,7 @@ export default function EditLeaguePage() {
       else if (!datesValid) setErrorMsg(t('edit.err.date_invalid'));
       return;
     }
-    const res = editLeague(leagueId, {
+    const res = await editLeague(leagueId, {
       name: nameTrim,
       initialCash: cashNum,
       startDate,

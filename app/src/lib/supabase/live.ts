@@ -1,0 +1,1485 @@
+'use client';
+
+/**
+ * D-096 실연동 백엔드 훅 — isSupabaseConfigured()가 true일 때 MockProvider를 대신해
+ * 실제 Supabase(익명 인증 · RLS 읽기 · DB 함수 RPC)로 같은 MockContextValue를 만든다.
+ * DB 함수 이름·파라미터는 supabase/db.ts 에서 schema.sql 과 1:1로 맞춰 호출한다.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type {
+  AdminLoginResult,
+  AdminSession,
+  CreateLeagueInput,
+  JoinResult,
+  MemberStats,
+  MockContextValue,
+  OrderResult,
+  PickCardResult,
+  RankedMember,
+  SimpleError,
+  UpdateNicknameResult,
+  UseCardResult,
+  User,
+} from '@/lib/mock/MockProvider';
+import type {
+  CardCode,
+  CardEvent,
+  CardSlot,
+  CardState,
+  CardType,
+  Effect,
+  League,
+  LeagueStatus,
+  Member,
+  MockState,
+  NewsItem,
+  Order,
+  Stock,
+  Theme,
+} from '@/lib/mock/data';
+import { CARD_CODES } from '@/lib/mock/data';
+import { getSupabaseBrowserClient } from './client';
+import * as db from './db';
+
+/* ------------------------------------------------------------------ */
+/* 빈 상태 · 유틸                                                       */
+/* ------------------------------------------------------------------ */
+
+function createEmptyLiveState(): MockState {
+  return {
+    version: 1,
+    currentUserId: '',
+    nicknameSet: false,
+    users: [{ id: '', nickname: '', isBot: false }],
+    themes: [],
+    stocks: [],
+    news: [],
+    leagues: [],
+    members: [],
+    orders: [],
+    cardStates: [],
+    cardTypes: [],
+    effects: [],
+    events: [],
+    deletedLeagueIds: [],
+    admin: {
+      allowLeagueCreation: true,
+      actions: [],
+      syncLogs: [],
+      loginFailCount: 0,
+      loginBlockedUntil: null,
+    },
+    syncStats: {
+      dbUsedMb: 0,
+      dbLimitMb: 500,
+      lastPurgeAt: '',
+      lastPurgeLeagues: 0,
+      lastPurgeUsers: 0,
+      dailyMetrics: { metricDate: '', newUsers: 0, deviceLinks: 0, linkFailures: 0, linkBlocks: 0 },
+      cardStats: {
+        totalDraws: 0,
+        counts: { order_block: 0, stock_lock: 0, cash_freeze: 0, fee_bomb: 0, shield: 0, peek: 0 },
+        shieldBlocked: 0,
+        attacksTotal: 0,
+      },
+    },
+    seq: 0,
+  };
+}
+
+function round2(n: number) {
+  return Math.round(n * 100) / 100;
+}
+
+function num(v: unknown): number {
+  const n = typeof v === 'number' ? v : Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function kstDateString(offsetMs = 0): string {
+  return new Date(Date.now() + 9 * 3600 * 1000 + offsetMs).toISOString().slice(0, 10);
+}
+
+/** 일반 리그 카드 하루(D)와 그 시작 시각: D 16:00 KST ~ D+1 16:00 KST */
+function liveCardDay(): { cardDay: string; startMs: number } {
+  const cardDay = kstDateString(-16 * 3600 * 1000);
+  return { cardDay, startMs: Date.parse(`${cardDay}T16:00:00+09:00`) };
+}
+
+function leagueStatusOf(l: db.LeagueRow): LeagueStatus {
+  if (l.closed_at) return 'closed';
+  const today = kstDateString(0);
+  if (l.league_type === 'live') {
+    if (!l.start_date || !l.end_date) return 'scheduled';
+    if (today < l.start_date) return 'scheduled';
+    if (today > l.end_date) return 'closed';
+    return 'active';
+  }
+  if (!l.started_at) return 'scheduled';
+  const mins = l.tm_day_minutes ?? 5;
+  const seq = Math.floor((Date.now() - Date.parse(l.started_at)) / (mins * 60000)) + 1;
+  return seq > (l.tm_trading_days ?? 0) ? 'closed' : 'active';
+}
+
+function mapBotStrategy(s: db.UserRow['bot_strategy']): User['botStrategy'] {
+  if (s === 'momentum') return 'trend';
+  if (s === 'random' || s === 'hold') return s;
+  return undefined;
+}
+
+function mapLeague(l: db.LeagueRow): League {
+  return {
+    id: l.id,
+    name: l.name,
+    ownerId: l.owner_id,
+    themeId: l.theme_id,
+    leagueType: l.league_type,
+    status: leagueStatusOf(l),
+    initialCash: num(l.initial_cash),
+    startDate: l.start_date,
+    endDate: l.end_date,
+    tmStartDate: l.tm_start_date,
+    tmTradingDays: l.tm_trading_days ?? undefined,
+    tmDayMinutes: l.tm_day_minutes ?? undefined,
+    inviteCode: l.invite_code,
+    cardsPerDay: l.cards_per_day,
+    sameTargetLimit: l.same_target_limit,
+    nearbyCount: l.nearby_count,
+    botFill: l.bot_fill,
+    botCount: l.bot_count,
+    createdAt: l.created_at,
+    editedAt: l.edited_at,
+    closedReason: l.closed_reason,
+    closedAt: l.closed_at,
+    forceClosed: l.closed_reason === 'admin',
+  };
+}
+
+function mapCardCode(code: unknown): CardCode | undefined {
+  return typeof code === 'string' && (CARD_CODES as string[]).includes(code)
+    ? (code as CardCode)
+    : undefined;
+}
+
+/** DB 함수 오류(err.db.*) → UI 코드 매핑 */
+function mapCardError(code: string | null): SimpleError {
+  switch (code) {
+    case 'err.db.card_unavailable':
+    case 'err.db.no_cards':
+    case 'err.db.bad_slots':
+    case 'err.db.no_cards_enabled':
+      return 'no_card';
+    case 'err.db.already_picked':
+    case 'err.db.already_picked ':
+      return 'already_picked';
+    case 'err.db.card_not_found':
+    case 'err.db.bad_target':
+    case 'err.db.target_required':
+    case 'err.db.not_nearby':
+      return 'not_found';
+    case 'err.db.card_not_picked':
+    case 'err.db.card_expired':
+      return 'not_held';
+    case 'err.db.card_already_used':
+      return 'already_used';
+    case 'err.db.card_not_usable':
+      return 'shield_no_target';
+    case 'err.db.self_target':
+      return 'self_target';
+    case 'err.db.same_target_limit':
+      return 'target_limit';
+    case 'err.db.target_full':
+      return 'target_full';
+    case 'err.db.effect_exists':
+      return 'same_effect';
+    case 'err.db.no_held_stock':
+    case 'err.db.bad_locked_stock':
+      return 'no_holding';
+    default:
+      return 'no_card';
+  }
+}
+
+function mapLeagueError(code: string | null, mode: 'create' | 'join' | 'edit'): SimpleError {
+  switch (code) {
+    case 'err.db.max_active_leagues':
+      return 'max_leagues';
+    case 'err.db.league_creation_disabled':
+      return 'creation_blocked';
+    case 'err.db.bad_theme':
+      return 'theme_required';
+    case 'err.db.bad_name':
+    case 'err.db.nickname_length':
+    case 'err.db.nickname_reserved':
+      return 'name_invalid';
+    case 'err.db.bad_initial_cash':
+      return 'cash_invalid';
+    case 'err.db.bad_dates':
+    case 'err.db.bad_tm_settings':
+      return 'date_invalid';
+    case 'err.db.not_owner':
+      return 'not_owner';
+    case 'err.db.league_not_found':
+      return 'not_found';
+    case 'err.db.already_started':
+    case 'err.db.league_closed':
+    case 'err.db.already_closed':
+      return mode === 'join' ? 'started' : 'not_scheduled';
+    case 'err.db.already_joined':
+      return 'already';
+    case 'err.db.league_full':
+      return 'full';
+    case 'err.db.invite_code_failed':
+      return 'not_configured';
+    case 'err.db.no_profile':
+    case 'err.db.not_authenticated':
+      return 'not_configured';
+    default:
+      return 'not_configured';
+  }
+}
+
+function mapOrderError(
+  info: db.DbErrorInfo | null,
+  stockName: string,
+  effects: Effect[],
+  users: User[],
+): Extract<OrderResult, { ok: false }> {
+  const code = info?.code ?? null;
+  const detail = info?.detail ?? {};
+  switch (code) {
+    case 'err.db.insufficient_cash':
+      return { ok: false, error: 'insufficient_cash', max: num(detail.max_qty ?? 0) };
+    case 'err.db.insufficient_shares':
+      return { ok: false, error: 'insufficient_shares', held: num(detail.held ?? 0) };
+    case 'err.db.order_blocked': {
+      const eff = effects.find((e) => e.cardCode === 'order_block');
+      return {
+        ok: false,
+        error: 'order_block',
+        cardCode: 'order_block',
+        fromName: users.find((u) => u.id === eff?.fromUserId)?.nickname ?? '?',
+      };
+    }
+    case 'err.db.stock_locked': {
+      const eff = effects.find((e) => e.cardCode === 'stock_lock');
+      return {
+        ok: false,
+        error: 'stock_lock',
+        cardCode: 'stock_lock',
+        fromName: users.find((u) => u.id === eff?.fromUserId)?.nickname ?? '?',
+        stockName,
+      };
+    }
+    case 'err.db.stock_suspended':
+      return { ok: false, error: 'suspended', stockName };
+    case 'err.db.not_theme_stock':
+      return { ok: false, error: 'not_in_theme' };
+    case 'err.db.bad_quantity':
+    case 'err.db.bad_side':
+      return { ok: false, error: 'invalid_qty' };
+    case 'err.db.order_closed':
+      return { ok: false, error: 'closed' };
+    case 'err.db.not_in_league':
+      return { ok: false, error: 'not_member' };
+    default:
+      return { ok: false, error: 'not_found' };
+  }
+}
+
+function buildHoldings(orders: Order[]): Member['holdings'] {
+  const map = new Map<string, { quantity: number; avgPrice: number }>();
+  const sorted = [...orders].sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
+  for (const o of sorted) {
+    const cur = map.get(o.stockId);
+    if (o.side === 'buy') {
+      const oldQ = cur?.quantity ?? 0;
+      const oldAvg = cur?.avgPrice ?? 0;
+      const newQ = oldQ + o.quantity;
+      const avg = newQ > 0 ? Math.round((oldQ * oldAvg + o.quantity * o.price) / newQ) : o.price;
+      map.set(o.stockId, { quantity: newQ, avgPrice: avg });
+    } else {
+      const newQ = (cur?.quantity ?? 0) - o.quantity;
+      if (newQ <= 0) map.delete(o.stockId);
+      else if (cur) map.set(o.stockId, { ...cur, quantity: newQ });
+    }
+  }
+  return Array.from(map.entries()).map(([stockId, h]) => ({ stockId, ...h }));
+}
+
+/* ------------------------------------------------------------------ */
+/* 훅                                                                  */
+/* ------------------------------------------------------------------ */
+
+export function useLiveBackend(enabled: boolean): MockContextValue | null {
+  const [state, setState] = useState<MockState>(() => createEmptyLiveState());
+  const stateRef = useRef<MockState>(state);
+  const commit = useCallback((next: MockState) => {
+    stateRef.current = next;
+    setState(next);
+  }, []);
+  const [hydrated, setHydrated] = useState(false);
+  const [adminSession, setAdminSession] = useState<AdminSession | null>(null);
+  const [adminReady, setAdminReady] = useState(false);
+  const [liveError, setLiveError] = useState<string | null>(null);
+  const sbRef = useRef<SupabaseClient | null>(null);
+  const ensuredRef = useRef<Set<string>>(new Set());
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const getSb = useCallback((): SupabaseClient => {
+    if (!sbRef.current) sbRef.current = getSupabaseBrowserClient();
+    return sbRef.current;
+  }, []);
+
+  /* ---------------- 카드 행 → 카드 상태/방패 효과 ---------------- */
+  const applyDrawRows = useCallback(
+    (leagueId: string, rows: db.MyCardDrawRow[]) => {
+      const prev = stateRef.current;
+      const myMember = prev.members.find(
+        (m) => m.leagueId === leagueId && m.userId === prev.currentUserId,
+      );
+      if (!myMember || rows.length === 0) return;
+      const drawDate = rows[0].draw_date;
+      const slots: CardSlot[] = [...rows]
+        .sort((a, b) => a.slot - b.slot)
+        .map((r) => ({
+          slot: r.slot,
+          cardCode: (r.card_code as CardCode | null) ?? 'order_block',
+          picked: !!r.picked_at,
+          used: !!r.used_at,
+          targetMemberId: r.target_member_id,
+          targetStockId: r.target_stock_id,
+          blockedByShield: r.blocked_by_shield,
+          drawId: r.id,
+          shieldConsumed: !!r.shield_consumed_at,
+        }));
+      const cardState: CardState = {
+        leagueId,
+        memberId: myMember.id,
+        cardDay: drawDate,
+        slots,
+      };
+      const cardStates = [
+        ...prev.cardStates.filter((c) => !(c.leagueId === leagueId && c.memberId === myMember.id)),
+        cardState,
+      ];
+      const shieldActive = rows.some(
+        (r) => r.card_code === 'shield' && r.picked_at && !r.shield_consumed_at,
+      );
+      const effects: Effect[] = [
+        ...prev.effects.filter(
+          (e) =>
+            !(
+              e.leagueId === leagueId &&
+              e.targetMemberId === myMember.id &&
+              e.cardCode === 'shield'
+            ),
+        ),
+        ...(shieldActive
+          ? [
+              {
+                id: `shield-${myMember.id}-${drawDate}`,
+                leagueId,
+                cardCode: 'shield' as CardCode,
+                fromUserId: prev.currentUserId,
+                targetMemberId: myMember.id,
+                cardDay: drawDate,
+                stockId: null,
+                consumed: false,
+              },
+            ]
+          : []),
+      ];
+      commit({ ...prev, cardStates, effects });
+    },
+    [commit],
+  );
+
+  /* ---------------- 전체/부분 적재 ---------------- */
+  const loadFromDb = useCallback(
+    async (opts: { catalog: boolean }) => {
+      if (!enabled) return;
+      const sb = getSb();
+      const prev = stateRef.current;
+
+      let signed = true;
+      try {
+        signed = await db.signInAnonymouslyIfNeeded(sb);
+      } catch {
+        signed = false;
+      }
+      if (!signed) setLiveError('auth_failed');
+      else setLiveError(null);
+
+      let themes: Theme[] = prev.themes;
+      let stocks: Stock[] = prev.stocks;
+      let news: NewsItem[] = prev.news;
+      let cardTypes: CardType[] = prev.cardTypes;
+      let allowCreation = prev.admin.allowLeagueCreation;
+
+      if (opts.catalog) {
+        const [themeRows, stockRows, priceRows, newsRows, cardRows, settings] = await Promise.all([
+          db.fetchThemes(sb),
+          db.fetchStocks(sb),
+          db.fetchRecentPrices(sb),
+          db.fetchLatestNews(sb),
+          db.fetchCardTypes(sb),
+          db.fetchAppSettings(sb),
+        ]);
+
+        const latestByStock = new Map<string, db.StockPriceRow>();
+        const prevByStock = new Map<string, db.StockPriceRow>();
+        for (const p of priceRows) {
+          const cur = latestByStock.get(p.stock_id);
+          if (!cur) latestByStock.set(p.stock_id, p);
+          else if (!prevByStock.has(p.stock_id)) prevByStock.set(p.stock_id, p);
+        }
+
+        stocks = stockRows.map((s) => {
+          const latest = latestByStock.get(s.id);
+          const price = num(s.price);
+          const prevPrice = num(s.prev_price) || price;
+          let changeRate = 0;
+          if (latest && latest.change_rate != null && latest.bas_dt === (s.base_date ?? latest.bas_dt)) {
+            changeRate = round2(num(latest.change_rate));
+          } else if (prevPrice > 0) {
+            changeRate = round2(((price - prevPrice) / prevPrice) * 100);
+          }
+          const prevRow = prevByStock.get(s.id);
+          return {
+            id: s.id,
+            code: s.code,
+            name: s.name,
+            market: s.market,
+            themeId: s.theme_id,
+            price,
+            prevPrice: prevRow ? num(prevRow.close_price) : prevPrice,
+            changeRate,
+            baseDate: s.base_date ?? latest?.bas_dt ?? '',
+            isSuspended: s.is_suspended,
+            suspendedReason: s.suspended_reason,
+          };
+        });
+
+        // 뉴스 제목 "헤드라인 - 언론사" 분리
+        news = newsRows.map((n) => {
+          const raw = n.title ?? '';
+          const idx = raw.lastIndexOf(' - ');
+          const title = idx > 0 ? raw.slice(0, idx) : raw;
+          const publisher = idx > 0 ? raw.slice(idx + 3) : '';
+          return {
+            id: `news-${n.stock_id}-${n.rank}`,
+            stockId: n.stock_id,
+            rank: n.rank,
+            title,
+            publisher,
+            link: n.link,
+            pubDate: n.pub_date ? n.pub_date.slice(0, 10) : n.bas_dt,
+          };
+        });
+
+        themes = themeRows.map((t) => ({
+          id: t.id,
+          name: t.name,
+          stockIds: stockRows.filter((s) => s.theme_id === t.id).map((s) => s.id),
+        }));
+
+        cardTypes = cardRows
+          .filter((c) => mapCardCode(c.code))
+          .map((c) => ({
+            code: c.code as CardCode,
+            probability: num(c.probability),
+            isEnabled: c.is_enabled,
+          }));
+        if (settings) allowCreation = settings.allow_league_creation;
+      }
+
+      let uid: string | null = null;
+      try {
+        uid = signed ? await db.currentUserId(sb) : null;
+      } catch {
+        uid = null;
+      }
+
+      let profile: db.UserRow | null = null;
+      let leagueRows: db.LeagueRow[] = [];
+      let memberRows: db.LeagueMemberRow[] = [];
+      let userRows: db.UserRow[] = [];
+      let orderRows: db.OrderRow[] = [];
+      let eventRows: db.CardEventRow[] = [];
+      let tmDayRows: db.TmDayRow[] = [];
+
+      if (uid) {
+        const [p, lr, mr, ur, or, er, tr] = await Promise.all([
+          db.fetchProfile(sb, uid),
+          db.fetchMyLeagues(sb),
+          db.fetchLeagueMembers(sb),
+          db.fetchVisibleUsers(sb),
+          db.fetchMyOrders(sb),
+          db.fetchMyCardEvents(sb),
+          db.fetchTmDays(sb),
+        ]);
+        profile = p;
+        leagueRows = lr;
+        memberRows = mr;
+        userRows = ur;
+        orderRows = or;
+        eventRows = er;
+        tmDayRows = tr;
+        void db.touchDevice(sb);
+      }
+
+      const currentUserId = uid && profile ? profile.id : '';
+      const nicknameSet = Boolean(uid && profile);
+
+      const users: User[] = [];
+      if (profile) users.push({ id: profile.id, nickname: profile.nickname, isBot: false });
+      for (const u of userRows) {
+        if (users.some((x) => x.id === u.id)) continue;
+        users.push({
+          id: u.id,
+          nickname: u.nickname,
+          isBot: u.is_bot,
+          botStrategy: u.is_bot ? mapBotStrategy(u.bot_strategy) : undefined,
+        });
+      }
+      if (users.length === 0) users.push({ id: '', nickname: '', isBot: false });
+
+      const leagues = leagueRows.map(mapLeague);
+      const leagueRawById = new Map(leagueRows.map((l) => [l.id, l]));
+      const memberById = new Map(memberRows.map((m) => [m.id, m]));
+      const memberToUser = new Map(memberRows.map((m) => [m.id, m.user_id]));
+
+      const orders: Order[] = [];
+      for (const o of orderRows) {
+        const m = memberById.get(o.member_id);
+        if (!m) continue;
+        orders.push({
+          id: o.id,
+          leagueId: m.league_id,
+          memberId: o.member_id,
+          stockId: o.stock_id,
+          side: o.side,
+          quantity: o.quantity,
+          price: num(o.price),
+          cardDay: o.card_day,
+          createdAt: o.created_at,
+        });
+      }
+
+      const members: Member[] = memberRows.map((m) => {
+        const isMe = m.user_id === currentUserId && currentUserId !== '';
+        return {
+          id: m.id,
+          leagueId: m.league_id,
+          userId: m.user_id,
+          cash: num(m.cash),
+          holdings: isMe
+            ? buildHoldings(orders.filter((o) => o.memberId === m.id))
+            : [],
+          joinedAt: m.joined_at,
+          finalReturn: m.final_return != null ? num(m.final_return) : null,
+        };
+      });
+
+      // 카드 하루(오늘) 계산 — 일반 16:00 KST 기준, 타임머신 가상 날짜
+      const liveDay = liveCardDay();
+      const dayInfo = new Map<string, { cardDay: string | null; startMs: number | null }>();
+      for (const l of leagueRows) {
+        if (l.league_type === 'time_machine') {
+          if (!l.started_at) {
+            dayInfo.set(l.id, { cardDay: null, startMs: null });
+            continue;
+          }
+          const mins = l.tm_day_minutes ?? 5;
+          const seq = Math.floor((Date.now() - Date.parse(l.started_at)) / (mins * 60000)) + 1;
+          const day = tmDayRows.find((t) => t.league_id === l.id && t.seq === seq);
+          dayInfo.set(l.id, {
+            cardDay: day?.bas_dt ?? null,
+            startMs: Date.parse(l.started_at) + (seq - 1) * mins * 60000,
+          });
+        } else {
+          dayInfo.set(l.id, liveDay);
+        }
+      }
+
+      const hitDrawIds = new Set(
+        eventRows.filter((e) => e.kind === 'hit' && e.draw_id).map((e) => e.draw_id as string),
+      );
+
+      const events: CardEvent[] = [];
+      const effects: Effect[] = [];
+      for (const ev of eventRows) {
+        const info = dayInfo.get(ev.league_id);
+        if (!info || info.startMs == null) continue;
+        if (Date.parse(ev.created_at) < info.startMs) continue;
+        if (ev.kind !== 'applied' && ev.kind !== 'blocked' && ev.kind !== 'hit') continue;
+        const payload = ev.payload ?? {};
+        const code = mapCardCode(payload.card_code);
+        const actorUserId = ev.actor_member_id ? memberToUser.get(ev.actor_member_id) : undefined;
+        const targetUserId = ev.target_member_id ? memberToUser.get(ev.target_member_id) : undefined;
+        events.push({
+          id: `ev-${ev.id}`,
+          leagueId: ev.league_id,
+          kind: ev.kind,
+          cardDay: info.cardDay ?? undefined,
+          actorUserId,
+          targetUserId,
+          cardCode: code,
+          createdAt: ev.created_at,
+        });
+        if (ev.kind === 'applied' && code) {
+          const stockId =
+            typeof payload.target_stock_id === 'string' ? payload.target_stock_id : null;
+          const consumed = code === 'fee_bomb' && !!ev.draw_id && hitDrawIds.has(ev.draw_id);
+          effects.push({
+            id: `eff-${ev.id}`,
+            leagueId: ev.league_id,
+            cardCode: code,
+            fromUserId: actorUserId ?? '',
+            targetMemberId: ev.target_member_id ?? '',
+            cardDay: info.cardDay ?? '',
+            stockId,
+            consumed,
+          });
+        }
+      }
+
+      // 내 방패 효과(카드 뽑기 상태에서 유도)는 보존
+      const prevShields = prev.effects.filter((e) => {
+        if (e.cardCode !== 'shield') return false;
+        const m = memberById.get(e.targetMemberId);
+        return !!m && m.user_id === currentUserId;
+      });
+
+      const next: MockState = {
+        version: 1,
+        currentUserId,
+        nicknameSet,
+        users,
+        themes,
+        stocks,
+        news,
+        leagues,
+        members,
+        orders,
+        cardStates: prev.cardStates.filter((c) => leagueRawById.has(c.leagueId)),
+        cardTypes,
+        effects: [...effects, ...prevShields],
+        events,
+        deletedLeagueIds: prev.deletedLeagueIds,
+        admin: {
+          ...prev.admin,
+          allowLeagueCreation: allowCreation,
+        },
+        syncStats: prev.syncStats,
+        seq: prev.seq + 1,
+      };
+      commit(next);
+
+      // 서버 랭킹(수익률·순위) 보강 — service_role 라우트(/api/leagues/[id]/ranking)
+      if (uid && profile && leagues.length > 0) {
+        try {
+          const { data: sess } = await sb.auth.getSession();
+          const token = sess.session?.access_token ?? null;
+          const results = await Promise.all(
+            leagues
+              .filter((l) => l.status !== 'scheduled')
+              .map(async (l) => ({ leagueId: l.id, rows: await db.fetchLeagueRanking(l.id, token) })),
+          );
+          const byMember = new Map<string, db.RankingRow>();
+          for (const r of results) {
+            if (!r.rows) continue;
+            for (const row of r.rows) byMember.set(row.member_id, row);
+          }
+          if (byMember.size > 0 && mountedRef.current) {
+            const cur = stateRef.current;
+            commit({
+              ...cur,
+              members: cur.members.map((m) => {
+                const r = byMember.get(m.id);
+                if (!r) return m;
+                return { ...m, liveReturn: num(r.return_pct), livePos: r.pos };
+              }),
+            });
+          }
+        } catch {
+          // 랭킹 보강 실패는 치명적이지 않다(내 수익률은 주문으로 계산)
+        }
+      }
+    },
+    [commit, enabled, getSb],
+  );
+
+  /* ---------------- 최초 적재 + 관리자 세션 확인 ---------------- */
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        await loadFromDb({ catalog: true });
+      } catch {
+        if (!cancelled) setLiveError('load_failed');
+      } finally {
+        if (!cancelled) setHydrated(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, loadFromDb]);
+
+  useEffect(() => {
+    if (!enabled) {
+      setAdminReady(true);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/admin/session', { cache: 'no-store' });
+        const json = (await res.json().catch(() => null)) as
+          | { ok?: boolean; session?: AdminSession }
+          | null;
+        if (!cancelled && json?.ok && json.session) setAdminSession(json.session);
+      } catch {
+        // 세션 없음
+      } finally {
+        if (!cancelled) setAdminReady(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled]);
+
+  /* ---------------- getters ---------------- */
+  const currentUser = useMemo<User>(() => {
+    return state.users.find((u) => u.id === state.currentUserId) ?? state.users[0] ?? {
+      id: '',
+      nickname: '',
+      isBot: false,
+    };
+  }, [state.users, state.currentUserId]);
+
+  const getUser = useCallback(
+    (userId: string) => state.users.find((u) => u.id === userId),
+    [state.users],
+  );
+  const getStock = useCallback(
+    (stockId: string) => state.stocks.find((s) => s.id === stockId),
+    [state.stocks],
+  );
+  const getTheme = useCallback(
+    (themeId: string) => state.themes.find((t) => t.id === themeId),
+    [state.themes],
+  );
+  const getLeague = useCallback(
+    (leagueId: string) => state.leagues.find((l) => l.id === leagueId),
+    [state.leagues],
+  );
+  const getMembers = useCallback(
+    (leagueId: string) => state.members.filter((m) => m.leagueId === leagueId),
+    [state.members],
+  );
+  const getMember = useCallback(
+    (leagueId: string, userId?: string) => {
+      const uid = userId ?? state.currentUserId;
+      return state.members.find((m) => m.leagueId === leagueId && m.userId === uid);
+    },
+    [state.members, state.currentUserId],
+  );
+
+  const getMemberStats = useCallback(
+    (league: League, member: Member): MemberStats => {
+      if (league.status === 'closed' && member.finalReturn != null) {
+        const total = Math.round(league.initialCash * (1 + member.finalReturn / 100));
+        return { cash: 0, holdingsValue: total, total, returnPct: member.finalReturn };
+      }
+      if (member.liveReturn != null) {
+        const total = Math.round(league.initialCash * (1 + member.liveReturn / 100));
+        return {
+          cash: member.cash,
+          holdingsValue: Math.max(0, total - member.cash),
+          total,
+          returnPct: member.liveReturn,
+        };
+      }
+      const holdingsValue = member.holdings.reduce((sum, h) => {
+        const st = state.stocks.find((s) => s.id === h.stockId);
+        return sum + h.quantity * (st?.price ?? 0);
+      }, 0);
+      const total = member.cash + holdingsValue;
+      const returnPct = round2(((total - league.initialCash) / league.initialCash) * 100);
+      return { cash: member.cash, holdingsValue, total, returnPct };
+    },
+    [state.stocks],
+  );
+
+  const getRanking = useCallback(
+    (leagueId: string): RankedMember[] => {
+      const league = state.leagues.find((l) => l.id === leagueId);
+      if (!league) return [];
+      const members = state.members.filter((m) => m.leagueId === leagueId);
+      const rows = members.map((member) => {
+        const user = state.users.find((u) => u.id === member.userId) ?? {
+          id: member.userId,
+          nickname: member.userId,
+          isBot: false,
+        };
+        const stats = getMemberStats(league, member);
+        const lastOrder = state.orders
+          .filter((o) => o.memberId === member.id)
+          .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0];
+        return {
+          member,
+          user,
+          rank: 0,
+          isMe: member.userId === state.currentUserId,
+          ...stats,
+          lastAt: lastOrder ? lastOrder.createdAt : '9999',
+        };
+      });
+      rows.sort((a, b) => {
+        if (a.member.livePos != null && b.member.livePos != null && a.member.livePos !== b.member.livePos) {
+          return a.member.livePos - b.member.livePos;
+        }
+        if (b.returnPct !== a.returnPct) return b.returnPct - a.returnPct;
+        if (a.lastAt !== b.lastAt) return a.lastAt < b.lastAt ? -1 : 1;
+        return a.member.joinedAt < b.member.joinedAt ? -1 : 1;
+      });
+      return rows.map((r, i) => {
+        const { lastAt, ...rest } = r;
+        void lastAt;
+        return { ...rest, rank: i + 1 };
+      });
+    },
+    [state.leagues, state.members, state.users, state.orders, state.currentUserId, getMemberStats],
+  );
+
+  const getCardState = useCallback(
+    (leagueId: string, userId?: string) => {
+      const uid = userId ?? state.currentUserId;
+      const member = state.members.find((m) => m.leagueId === leagueId && m.userId === uid);
+      if (!member) return undefined;
+      return state.cardStates.find((c) => c.leagueId === leagueId && c.memberId === member.id);
+    },
+    [state.cardStates, state.members, state.currentUserId],
+  );
+
+  const getActiveEffects = useCallback(
+    (leagueId: string, userId?: string) => {
+      const uid = userId ?? state.currentUserId;
+      const member = state.members.find((m) => m.leagueId === leagueId && m.userId === uid);
+      if (!member) return [];
+      return state.effects.filter(
+        (e) => e.leagueId === leagueId && e.targetMemberId === member.id && !e.consumed,
+      );
+    },
+    [state.effects, state.members, state.currentUserId],
+  );
+
+  const getLeagueOrders = useCallback(
+    (leagueId: string, userId?: string) => {
+      const uid = userId ?? state.currentUserId;
+      const member = state.members.find((m) => m.leagueId === leagueId && m.userId === uid);
+      if (!member) return [];
+      return state.orders
+        .filter((o) => o.leagueId === leagueId && o.memberId === member.id)
+        .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    },
+    [state.orders, state.members, state.currentUserId],
+  );
+
+  /* ---------------- actions ---------------- */
+  const ensureCards = useCallback(
+    async (leagueId: string) => {
+      if (!enabled) return;
+      if (ensuredRef.current.has(leagueId)) return;
+      ensuredRef.current.add(leagueId);
+      try {
+        const sb = getSb();
+        const { rows, error } = await db.rpcDrawCards(sb, leagueId);
+        if (!error && rows.length > 0) applyDrawRows(leagueId, rows);
+      } catch {
+        ensuredRef.current.delete(leagueId);
+      }
+    },
+    [applyDrawRows, enabled, getSb],
+  );
+
+  const refreshLive = useCallback(async () => {
+    if (!enabled) return;
+    ensuredRef.current.clear();
+    await loadFromDb({ catalog: true });
+  }, [enabled, loadFromDb]);
+
+  const switchUser = useCallback((_userId: string) => {
+    // 실연동에서는 브라우저 익명 계정 1개만 사용한다(사용자 전환 없음)
+  }, []);
+
+  const updateNickname = useCallback(
+    async (name: string): Promise<UpdateNicknameResult> => {
+      const trimmed = name.trim();
+      if (trimmed.length < 2 || trimmed.length > 12) return { ok: false, error: 'name_invalid' };
+      const prev = stateRef.current;
+      if (prev.nicknameSet) {
+        // 스키마에 닉네임 변경 RPC가 없다(create_profile만 존재) — 생성 후에는 바꿀 수 없다.
+        return { ok: false, error: 'name_invalid' };
+      }
+      try {
+        const sb = getSb();
+        const { data, error } = await db.createProfile(sb, trimmed);
+        if (error || !data) {
+          const c = error?.code;
+          if (c === 'err.db.already_profile') {
+            await loadFromDb({ catalog: false });
+            return { ok: false, error: 'name_invalid' };
+          }
+          if (c === 'err.db.nickname_length' || c === 'err.db.nickname_reserved') {
+            return { ok: false, error: 'name_invalid' };
+          }
+          if (c === 'err.db.not_authenticated') return { ok: false, error: 'not_configured' };
+          return { ok: false, error: 'name_invalid' };
+        }
+        await loadFromDb({ catalog: false });
+        return { ok: true, recoveryCode: data.recovery_code };
+      } catch {
+        return { ok: false, error: 'not_configured' };
+      }
+    },
+    [getSb, loadFromDb],
+  );
+
+  const reissueRecoveryCode = useCallback(async () => {
+    try {
+      const sb = getSb();
+      const { code, error } = await db.reissueRecoveryCode(sb);
+      if (error || !code) {
+        return {
+          ok: false,
+          error: error?.code === 'err.db.not_authenticated' ? ('not_configured' as SimpleError) : ('not_found' as SimpleError),
+        };
+      }
+      return { ok: true, code };
+    } catch {
+      return { ok: false, error: 'not_configured' as SimpleError };
+    }
+  }, [getSb]);
+
+  const linkDevice = useCallback(
+    async (code: string) => {
+      try {
+        const sb = getSb();
+        const { data, error } = await db.linkDevice(sb, code, null);
+        if (error) return { ok: false, error: 'not_found' as SimpleError };
+        if (data && data.ok) {
+          await loadFromDb({ catalog: false });
+          return { ok: true, nickname: data.nickname };
+        }
+        const e = data?.error ?? '';
+        if (e.includes('recovery_blocked')) return { ok: false, error: 'blocked' as SimpleError };
+        return { ok: false, error: 'not_found' as SimpleError };
+      } catch {
+        return { ok: false, error: 'not_configured' as SimpleError };
+      }
+    },
+    [getSb, loadFromDb],
+  );
+
+  const createLeague = useCallback(
+    async (input: CreateLeagueInput) => {
+      try {
+        const sb = getSb();
+        const name = input.name.trim();
+        const { league, error } = await db.rpcCreateLeague(sb, {
+          name,
+          themeId: input.themeId,
+          leagueType: input.leagueType,
+          initialCash: input.initialCash,
+          startDate: input.leagueType === 'live' ? input.startDate : null,
+          endDate: input.leagueType === 'live' ? input.endDate : null,
+          tmStartDate: input.leagueType === 'time_machine' ? input.tmStartDate ?? null : null,
+          tmTradingDays: input.leagueType === 'time_machine' ? input.tmTradingDays ?? null : null,
+          tmDayMinutes: input.leagueType === 'time_machine' ? input.tmDayMinutes ?? null : null,
+          cardsPerDay: input.cardsPerDay,
+          sameTargetLimit: input.sameTargetLimit,
+          nearbyCount: input.nearbyCount,
+          botFill: input.botFill,
+          botCount: input.botCount,
+        });
+        if (error || !league) {
+          return { ok: false, error: mapLeagueError(error?.code ?? null, 'create') };
+        }
+        await loadFromDb({ catalog: false });
+        return { ok: true, leagueId: league.id };
+      } catch {
+        return { ok: false, error: 'not_configured' as SimpleError };
+      }
+    },
+    [getSb, loadFromDb],
+  );
+
+  const joinLeague = useCallback(
+    async (rawCode: string): Promise<JoinResult> => {
+      const code = rawCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      try {
+        const sb = getSb();
+        const { league, error } = await db.rpcJoinLeague(sb, code);
+        if (error || !league) {
+          const c = error?.code ?? null;
+          if (c === 'err.db.already_joined') {
+            const mine = stateRef.current.leagues.find(
+              (l) => l.inviteCode.toUpperCase() === code,
+            );
+            return { ok: false, error: 'already', leagueId: mine?.id, leagueName: mine?.name };
+          }
+          return { ok: false, error: mapLeagueError(c, 'join') };
+        }
+        await loadFromDb({ catalog: false });
+        return { ok: true, leagueId: league.id, leagueName: league.name };
+      } catch {
+        return { ok: false, error: 'not_configured' };
+      }
+    },
+    [getSb, loadFromDb],
+  );
+
+  const editLeague = useCallback(
+    async (
+      leagueId: string,
+      patch: {
+        name: string;
+        initialCash: number;
+        startDate: string;
+        endDate: string;
+        tmStartDate?: string;
+        tmTradingDays?: number;
+      },
+    ) => {
+      try {
+        const sb = getSb();
+        const league = stateRef.current.leagues.find((l) => l.id === leagueId);
+        const { error } = await db.rpcUpdateLeague(sb, leagueId, {
+          name: patch.name,
+          initialCash: patch.initialCash,
+          startDate: league?.leagueType === 'live' ? patch.startDate : null,
+          endDate: league?.leagueType === 'live' ? patch.endDate : null,
+          tmStartDate: league?.leagueType === 'time_machine' ? patch.tmStartDate ?? null : null,
+          tmTradingDays:
+            league?.leagueType === 'time_machine' ? patch.tmTradingDays ?? null : null,
+        });
+        if (error) return { ok: false, error: mapLeagueError(error.code, 'edit') };
+        await loadFromDb({ catalog: false });
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'not_configured' as SimpleError };
+      }
+    },
+    [getSb, loadFromDb],
+  );
+
+  const placeOrder = useCallback(
+    async (
+      leagueId: string,
+      stockId: string,
+      side: 'buy' | 'sell',
+      quantity: number,
+    ): Promise<OrderResult> => {
+      const prev = stateRef.current;
+      const league = prev.leagues.find((l) => l.id === leagueId);
+      if (!league) return { ok: false, error: 'not_found' };
+      if (league.status === 'scheduled') return { ok: false, error: 'before_start' };
+      if (league.status === 'closed') return { ok: false, error: 'closed' };
+      const stock = prev.stocks.find((s) => s.id === stockId);
+      if (!stock) return { ok: false, error: 'not_found' };
+      if (stock.themeId !== league.themeId) return { ok: false, error: 'not_in_theme' };
+      if (stock.isSuspended) return { ok: false, error: 'suspended', stockName: stock.name };
+      if (!Number.isInteger(quantity) || quantity <= 0) return { ok: false, error: 'invalid_qty' };
+      try {
+        const sb = getSb();
+        const { row, error } = await db.rpcPlaceOrder(sb, leagueId, stockId, side, quantity);
+        if (error || !row) {
+          const member = prev.members.find(
+            (m) => m.leagueId === leagueId && m.userId === prev.currentUserId,
+          );
+          const myEffects = prev.effects.filter(
+            (e) => e.leagueId === leagueId && e.targetMemberId === member?.id && !e.consumed,
+          );
+          return mapOrderError(error, stock.name, myEffects, prev.users);
+        }
+        const bomb = prev.effects.find(
+          (e) =>
+            e.leagueId === leagueId &&
+            e.targetMemberId ===
+              prev.members.find((m) => m.leagueId === leagueId && m.userId === prev.currentUserId)
+                ?.id &&
+            e.cardCode === 'fee_bomb' &&
+            !e.consumed,
+        );
+        const price = num(row.price);
+        const fee = bomb ? Math.round(price * quantity * 0.01) : 0;
+        await loadFromDb({ catalog: false });
+        const order: Order = {
+          id: row.id,
+          leagueId,
+          memberId: row.member_id,
+          stockId: row.stock_id,
+          side: row.side,
+          quantity: row.quantity,
+          price,
+          cardDay: row.card_day,
+          createdAt: row.created_at,
+        };
+        return { ok: true, order, fee };
+      } catch {
+        return { ok: false, error: 'not_found' };
+      }
+    },
+    [getSb, loadFromDb],
+  );
+
+  const pickCards = useCallback(
+    async (leagueId: string, slots: number[]): Promise<PickCardResult> => {
+      try {
+        const sb = getSb();
+        const unique = Array.from(new Set(slots)).sort((a, b) => a - b);
+        const { rows, error } = await db.rpcPickCards(sb, leagueId, unique);
+        if (error) return { ok: false, error: mapCardError(error.code) };
+        applyDrawRows(leagueId, rows);
+        const cards = unique
+          .map((s) => {
+            const r = rows.find((x) => x.slot === s);
+            return r && r.card_code
+              ? { slot: s, cardCode: r.card_code as CardCode }
+              : null;
+          })
+          .filter((x): x is { slot: number; cardCode: CardCode } => !!x);
+        return { ok: true, cards, cardCode: cards[0]?.cardCode };
+      } catch {
+        return { ok: false, error: 'no_card' };
+      }
+    },
+    [applyDrawRows, getSb],
+  );
+
+  const pickCard = useCallback(
+    async (leagueId: string, slot: number): Promise<PickCardResult> => {
+      return pickCards(leagueId, [slot]);
+    },
+    [pickCards],
+  );
+
+  const useCard = useCallback(
+    async (leagueId: string, slotNum: number, targetUserId: string): Promise<UseCardResult> => {
+      const prev = stateRef.current;
+      const league = prev.leagues.find((l) => l.id === leagueId);
+      if (!league) return { ok: false, error: 'not_found' };
+      if (league.status !== 'active') return { ok: false, error: 'not_found' };
+      const actorId = prev.currentUserId;
+      if (!targetUserId) return { ok: false, error: 'not_found' };
+      if (targetUserId === actorId) return { ok: false, error: 'self_target' };
+      const cs = getCardState(leagueId);
+      const slot = cs?.slots.find((s) => s.slot === slotNum);
+      if (!cs || !slot) return { ok: false, error: 'no_card' };
+      if (!slot.picked) return { ok: false, error: 'not_held' };
+      if (slot.used) return { ok: false, error: 'already_used' };
+      if (slot.cardCode === 'shield') return { ok: false, error: 'shield_no_target' };
+      const target = prev.members.find((m) => m.leagueId === leagueId && m.userId === targetUserId);
+      if (!target) return { ok: false, error: 'not_found' };
+      let drawId = slot.drawId;
+      try {
+        const sb = getSb();
+        if (!drawId) {
+          const fresh = await db.rpcDrawCards(sb, leagueId);
+          if (!fresh.error && fresh.rows.length > 0) {
+            applyDrawRows(leagueId, fresh.rows);
+            drawId = fresh.rows.find((r) => r.slot === slotNum)?.id;
+          }
+        }
+        if (!drawId) return { ok: false, error: 'no_card' };
+        const { row, error } = await db.rpcUseCard(sb, drawId, target.id, null);
+        if (error || !row) return { ok: false, error: mapCardError(error?.code ?? null) };
+        await loadFromDb({ catalog: false });
+        const refresh = await db.rpcDrawCards(sb, leagueId);
+        if (!refresh.error && refresh.rows.length > 0) applyDrawRows(leagueId, refresh.rows);
+        const cur = stateRef.current;
+        const targetUser = cur.users.find((u) => u.id === targetUserId);
+        const lockedStock = row.target_stock_id
+          ? cur.stocks.find((s) => s.id === row.target_stock_id)
+          : null;
+        return {
+          ok: true,
+          blocked: !!row.blocked_by_shield,
+          cardCode: row.card_code as CardCode,
+          targetName: targetUser?.nickname ?? '',
+          targetUserId,
+          lockedStockName: lockedStock?.name,
+        };
+      } catch {
+        return { ok: false, error: 'no_card' };
+      }
+    },
+    [applyDrawRows, getCardState, getSb, loadFromDb],
+  );
+
+  const resetCards = useCallback(
+    async (leagueId: string) => {
+      if (!enabled) return;
+      try {
+        const sb = getSb();
+        const { rows, error } = await db.rpcDrawCards(sb, leagueId);
+        if (!error && rows.length > 0) applyDrawRows(leagueId, rows);
+      } catch {
+        // 무시 — 실연동에서는 다시 받기가 아니라 현재 배분을 다시 읽는다
+      }
+    },
+    [applyDrawRows, enabled, getSb],
+  );
+
+  const closeLeagueByOwner = useCallback(
+    async (leagueId: string) => {
+      try {
+        const sb = getSb();
+        const { error } = await db.rpcCloseLeague(sb, leagueId);
+        if (error) {
+          const c = error.code;
+          if (c === 'err.db.not_owner') return { ok: false, error: 'not_owner' as SimpleError };
+          if (c === 'err.db.already_closed') return { ok: false, error: 'already_closed' as SimpleError };
+          if (c === 'err.db.league_not_found') return { ok: false, error: 'not_found' as SimpleError };
+          return { ok: false, error: 'not_configured' as SimpleError };
+        }
+        await loadFromDb({ catalog: false });
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'not_configured' as SimpleError };
+      }
+    },
+    [getSb, loadFromDb],
+  );
+
+  /* ---------------- BO (인증 API + 서버 액션) ---------------- */
+  const adminLogin = useCallback(async (password: string, actorRaw: string): Promise<AdminLoginResult> => {
+    try {
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password, actor: actorRaw }),
+      });
+      const json = (await res.json().catch(() => null)) as
+        | {
+            ok?: boolean;
+            error?: string;
+            remaining?: number;
+            blockedUntil?: number;
+            message?: string;
+            session?: AdminSession;
+          }
+        | null;
+      if (json?.ok && json.session) {
+        setAdminSession(json.session);
+        return { ok: true };
+      }
+      if (json?.error === 'blocked') {
+        return { ok: false, error: 'blocked', blockedUntil: json.blockedUntil };
+      }
+      if (json?.error === 'not_configured') {
+        return { ok: false, error: 'not_configured', message: json.message };
+      }
+      return { ok: false, error: 'wrong', remaining: json?.remaining };
+    } catch {
+      return { ok: false, error: 'not_configured', message: '서버에 연결하지 못했어요.' };
+    }
+  }, []);
+
+  const adminLogout = useCallback(async () => {
+    try {
+      await fetch('/api/admin/logout', { method: 'POST' });
+    } catch {
+      // 무시
+    }
+    setAdminSession(null);
+  }, []);
+
+  const runAdminAction = useCallback(
+    async (payload: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        const res = await fetch('/api/admin/actions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const json = (await res.json().catch(() => null)) as
+          | { ok?: boolean; error?: string }
+          | null;
+        if (!json?.ok) return { ok: false, error: json?.error ?? 'failed' };
+        await loadFromDb({ catalog: true });
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'failed' };
+      }
+    },
+    [loadFromDb],
+  );
+
+  const toggleAllowLeagueCreation = useCallback(async () => {
+    const next = !stateRef.current.admin.allowLeagueCreation;
+    await runAdminAction({ action: 'toggle_league_creation', allow: next });
+  }, [runAdminAction]);
+
+  const toggleStockSuspend = useCallback(
+    async (stockId: string) => {
+      const stock = stateRef.current.stocks.find((s) => s.id === stockId);
+      if (!stock) return { ok: false };
+      const res = await runAdminAction({
+        action: 'stock_suspend',
+        stockId,
+        suspended: !stock.isSuspended,
+      });
+      return { ok: res.ok };
+    },
+    [runAdminAction],
+  );
+
+  const forceCloseLeague = useCallback(
+    async (leagueId: string, reasonRaw: string) => {
+      const reason = reasonRaw.trim();
+      if (!reason) return { ok: false, error: 'reason_required' as SimpleError };
+      const res = await runAdminAction({ action: 'force_close', leagueId, reason });
+      if (res.ok) return { ok: true };
+      if (res.error === 'already_closed') return { ok: false, error: 'already_closed' as SimpleError };
+      if (res.error === 'not_found') return { ok: false, error: 'not_found' as SimpleError };
+      return { ok: false, error: 'not_configured' as SimpleError };
+    },
+    [runAdminAction],
+  );
+
+  const deleteLeague = useCallback(
+    async (leagueId: string, reasonRaw: string) => {
+      const reason = reasonRaw.trim();
+      if (!reason) return { ok: false, error: 'reason_required' as SimpleError };
+      const res = await runAdminAction({ action: 'delete_league', leagueId, reason });
+      if (res.ok) return { ok: true };
+      if (res.error === 'not_closed') return { ok: false, error: 'not_forced' as SimpleError };
+      if (res.error === 'not_found') return { ok: false, error: 'not_found' as SimpleError };
+      if (res.error === 'reason_required') return { ok: false, error: 'reason_required' as SimpleError };
+      return { ok: false, error: 'not_configured' as SimpleError };
+    },
+    [runAdminAction],
+  );
+
+  const saveCardTypes = useCallback(
+    async (next: CardType[]) => {
+      const items = next.map((c) => ({
+        code: c.code,
+        is_enabled: c.isEnabled,
+        probability: Number(c.probability) || 0,
+      }));
+      const res = await runAdminAction({ action: 'card_probabilities', items });
+      if (res.ok) return { ok: true };
+      if (res.error === 'card_probability_sum' || res.error === 'bad_card_probabilities') {
+        return { ok: false, error: 'prob_sum' as SimpleError };
+      }
+      return { ok: false, error: 'not_configured' as SimpleError };
+    },
+    [runAdminAction],
+  );
+
+  const value: MockContextValue | null = useMemo(() => {
+    if (!enabled) return null;
+    return {
+      state,
+      hydrated,
+      currentUser,
+      adminSession,
+      adminReady,
+      isLive: true,
+      liveError,
+      refreshLive,
+      reissueRecoveryCode,
+      linkDevice,
+      getUser,
+      getStock,
+      getTheme,
+      getLeague,
+      getMembers,
+      getMember,
+      getRanking,
+      getMemberStats,
+      getCardState,
+      getActiveEffects,
+      getLeagueOrders,
+      ensureCards,
+      switchUser,
+      updateNickname,
+      createLeague,
+      joinLeague,
+      editLeague,
+      placeOrder,
+      pickCard,
+      pickCards,
+      useCard,
+      resetCards,
+      closeLeagueByOwner,
+      adminLogin,
+      adminLogout,
+      toggleAllowLeagueCreation,
+      toggleStockSuspend,
+      forceCloseLeague,
+      deleteLeague,
+      saveCardTypes,
+      resetMockData: () => undefined,
+    };
+  }, [
+    enabled,
+    state,
+    hydrated,
+    currentUser,
+    adminSession,
+    adminReady,
+    liveError,
+    refreshLive,
+    reissueRecoveryCode,
+    linkDevice,
+    getUser,
+    getStock,
+    getTheme,
+    getLeague,
+    getMembers,
+    getMember,
+    getRanking,
+    getMemberStats,
+    getCardState,
+    getActiveEffects,
+    getLeagueOrders,
+    ensureCards,
+    switchUser,
+    updateNickname,
+    createLeague,
+    joinLeague,
+    editLeague,
+    placeOrder,
+    pickCard,
+    pickCards,
+    useCard,
+    resetCards,
+    closeLeagueByOwner,
+    adminLogin,
+    adminLogout,
+    toggleAllowLeagueCreation,
+    toggleStockSuspend,
+    forceCloseLeague,
+    deleteLeague,
+    saveCardTypes,
+  ]);
+
+  return value;
+}

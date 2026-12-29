@@ -42,6 +42,7 @@ export default function LeagueDetailPage() {
   const {
     state,
     hydrated,
+    isLive,
     currentUser,
     getLeague,
     getTheme,
@@ -54,6 +55,7 @@ export default function LeagueDetailPage() {
     getActiveEffects,
     ensureCards,
     pickCard,
+    pickCards,
     useCard,
     resetCards,
     closeLeagueByOwner,
@@ -66,6 +68,8 @@ export default function LeagueDetailPage() {
   const [testMode, setTestMode] = useState<'use' | 'receive'>('use');
   const [closeConfirm, setCloseConfirm] = useState(false);
   const [origin, setOrigin] = useState('');
+  const [selectedSlots, setSelectedSlots] = useState<number[]>([]);
+  const [picking, setPicking] = useState(false);
 
   useEffect(() => {
     setOrigin(window.location.origin);
@@ -76,7 +80,7 @@ export default function LeagueDetailPage() {
 
   useEffect(() => {
     if (hydrated && league && league.status === 'active') {
-      ensureCards(leagueId);
+      void ensureCards(leagueId);
     }
   }, [hydrated, league, leagueId, ensureCards, currentUser.id]);
 
@@ -87,9 +91,10 @@ export default function LeagueDetailPage() {
   const cardState = getCardState(leagueId);
   const myEffects = getActiveEffects(leagueId);
 
+  const todayCardDay = cardState?.cardDay ?? MOCK_CARD_DAY;
   const cardHandlers = useMemo(() => {
     const todayEvents = state.events.filter(
-      (e) => e.leagueId === leagueId && e.cardDay === MOCK_CARD_DAY,
+      (e) => e.leagueId === leagueId && e.cardDay === todayCardDay,
     );
     return {
       sameTargetUsed: (targetUserId: string, code: CardCode) => {
@@ -109,7 +114,7 @@ export default function LeagueDetailPage() {
             e.cardCode !== 'shield',
         ).length,
     };
-  }, [state.events, leagueId, currentUser.id]);
+  }, [state.events, leagueId, currentUser.id, todayCardDay]);
 
   if (!hydrated) {
     return <div className="pixel-panel p-8 text-center text-[#6B5A42]">···</div>;
@@ -192,16 +197,49 @@ export default function LeagueDetailPage() {
     return msg === key ? t('cardErr.unknown') : msg;
   };
 
-  const handlePick = (slot: CardSlot) => {
-    if (slot.picked) return;
-    const res = pickCard(leagueId, slot.slot);
+  const toastPickedCards = (cards: { slot: number; cardCode: CardCode }[]) => {
+    for (const c of cards) {
+      showToast(t('league.cardPicked', { name: t(`card.${c.cardCode}.name`) }));
+    }
+    if (cards.some((c) => c.cardCode === 'shield')) {
+      setTimeout(() => showToast(t('league.shieldOn')), 1000);
+    }
+  };
+
+  const handlePick = async (slot: CardSlot) => {
+    if (slot.picked || picking) return;
+    if (isLive) {
+      // 실연동: pick_cards(p_slots)는 하루 한 번 N장을 한꺼번에 확정한다 → 선택 후 확인
+      if (pickedCount > 0) return;
+      setSelectedSlots((prev) => {
+        if (prev.includes(slot.slot)) return prev.filter((s) => s !== slot.slot);
+        if (prev.length >= league.cardsPerDay) return prev;
+        return [...prev, slot.slot];
+      });
+      return;
+    }
+    const res = await pickCard(leagueId, slot.slot);
     if (res.ok && res.cardCode) {
-      showToast(t('league.cardPicked', { name: t(`card.${res.cardCode}.name`) }));
-      if (res.cardCode === 'shield') {
-        setTimeout(() => showToast(t('league.shieldOn')), 1000);
-      }
+      toastPickedCards([{ slot: slot.slot, cardCode: res.cardCode }]);
     } else {
       showToast(cardErrMessage(res.error));
+    }
+  };
+
+  const confirmPick = async () => {
+    if (!isLive || picking || selectedSlots.length === 0) return;
+    setPicking(true);
+    try {
+      const res = await pickCards(leagueId, selectedSlots);
+      if (res.ok) {
+        const cards = res.cards ?? [];
+        setSelectedSlots([]);
+        if (cards.length > 0) toastPickedCards(cards);
+      } else {
+        showToast(cardErrMessage(res.error));
+      }
+    } finally {
+      setPicking(false);
     }
   };
 
@@ -218,11 +256,11 @@ export default function LeagueDetailPage() {
     }));
   };
 
-  const handleUseOn = (targetUserId: string) => {
+  const handleUseOn = async (targetUserId: string) => {
     if (targetSlot == null) return;
     const slot = cardState?.slots.find((s) => s.slot === targetSlot);
     if (!slot) return;
-    const res = useCard(leagueId, targetSlot, targetUserId);
+    const res = await useCard(leagueId, targetSlot, targetUserId);
     if (!res.ok) {
       showToast(cardErrMessage(res.error));
       return;
@@ -281,8 +319,8 @@ export default function LeagueDetailPage() {
   const targetSlotData = targetSlot != null ? cardState?.slots.find((s) => s.slot === targetSlot) : null;
   const targetOpponents = ranking.filter((r) => !r.isMe);
 
-  const handleCloseByOwner = () => {
-    const res = closeLeagueByOwner(leagueId);
+  const handleCloseByOwner = async () => {
+    const res = await closeLeagueByOwner(leagueId);
     setCloseConfirm(false);
     if (res.ok) showToast(t('league.closeDone'));
     else showToast(t(res.error === 'not_owner' ? 'edit.err.not_owner' : 'league.closedMsg'));
@@ -416,18 +454,22 @@ export default function LeagueDetailPage() {
                 {(cardState?.slots ?? []).map((slot) => {
                   const picked = slot.picked;
                   const code = slot.cardCode;
+                  const selected = isLive && selectedSlots.includes(slot.slot);
                   return (
                     <div key={slot.slot} className="flex flex-col items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => handlePick(slot)}
-                        disabled={picked}
+                        disabled={picked || picking}
+                        aria-pressed={isLive ? selected : undefined}
                         aria-label={
                           picked
                             ? t(`card.${code}.name`)
                             : t('league.pickHint')
                         }
-                        className="card-slot group relative aspect-[2/3] w-full [perspective:900px] disabled:cursor-default"
+                        className={`card-slot group relative aspect-[2/3] w-full [perspective:900px] disabled:cursor-default ${
+                          selected ? '-translate-y-2' : ''
+                        }`}
                       >
                         <div
                           className={`relative h-full w-full ${picked ? '' : 'card-float-on'}`}
@@ -435,6 +477,9 @@ export default function LeagueDetailPage() {
                             picked ? undefined : { animationDelay: `${(slot.slot % 5) * 0.22}s` }
                           }
                         >
+                          {selected && (
+                            <div className="pointer-events-none absolute -inset-1 z-10 border-[4px] border-gold shadow-[0_0_0_3px_#1B243B]" />
+                          )}
                           <div
                             className={`card-flip relative h-full w-full [transform-style:preserve-3d] ${
                               picked ? 'is-flipped' : ''
@@ -495,15 +540,25 @@ export default function LeagueDetailPage() {
                 <span className="pixel-badge pixel-badge-cream">
                   {t('league.pickedCount', { picked: pickedCount, n: league.cardsPerDay })}
                 </span>
+                {isLive && pickedCount === 0 && (
+                  <button
+                    type="button"
+                    className="pixel-btn pixel-btn-sm"
+                    disabled={selectedSlots.length === 0 || picking}
+                    onClick={confirmPick}
+                  >
+                    {t('common.confirm')} ({selectedSlots.length}/{league.cardsPerDay})
+                  </button>
+                )}
                 {pickedCount < league.cardsPerDay && (
                   <span className="font-pixel text-[11px] text-[#6B5A42]">{t('league.pickHint')}</span>
                 )}
-                {pickedCount === 0 && (
+                {!isLive && pickedCount === 0 && (
                   <button
                     type="button"
                     className="pixel-btn pixel-btn-cream pixel-btn-sm"
                     onClick={() => {
-                      resetCards(leagueId);
+                      void resetCards(leagueId);
                       showToast(t('league.dealAgainToast'));
                     }}
                   >
@@ -764,6 +819,9 @@ export default function LeagueDetailPage() {
                   disableReason = t('league.targetLimit', { limit: league.sameTargetLimit });
                 } else if (cardHandlers.receivedCount(row.user.id) >= 3) {
                   disableReason = t('league.targetFull');
+                } else if (isLive) {
+                  // 실연동: 상대 보유 종목·걸린 효과는 비공개다. 최종 판정은 use_card RPC가 한다.
+                  disableReason = null;
                 } else if (code === 'stock_lock') {
                   const available = targetMember.holdings.some(
                     (h) =>
