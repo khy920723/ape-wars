@@ -258,7 +258,7 @@ export function memberIdOf(leagueId: string, userId: string) {
   return `${leagueId}:${userId}`;
 }
 
-const STOCKS: Stock[] = [
+export const STOCKS: Stock[] = [
   {
     id: '005930',
     code: '005930',

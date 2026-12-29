@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useMock } from '@/lib/mock/MockProvider';
 import { useI18n } from '@/lib/i18n/I18nProvider';
+import { CountUpPct, CountUpWon } from '@/components/Juice';
 
 export default function PortfolioPage() {
   const params = useParams<{ id: string }>();
@@ -71,17 +72,18 @@ export default function PortfolioPage() {
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="pixel-panel p-4">
           <div className="font-pixel text-[11px] text-[#6B5A42]">{t('pf.cash')}</div>
-          <div className="mt-1 font-display text-2xl font-bold text-navy">{formatWon(stats.cash)}</div>
+          <CountUpWon value={stats.cash} className="mt-1 block font-display text-2xl font-bold text-navy" />
         </div>
         <div className="pixel-panel p-4">
           <div className="font-pixel text-[11px] text-[#6B5A42]">{t('pf.total')}</div>
-          <div className="mt-1 font-display text-2xl font-bold text-navy">{formatWon(stats.total)}</div>
+          <CountUpWon value={stats.total} className="mt-1 block font-display text-2xl font-bold text-navy" />
         </div>
         <div className="pixel-panel p-4">
           <div className="font-pixel text-[11px] text-[#6B5A42]">{t('pf.return')}</div>
-          <div className={`mt-1 font-display text-2xl font-bold ${changeClass(stats.returnPct)}`}>
-            {formatPct(stats.returnPct)}
-          </div>
+          <CountUpPct
+            value={stats.returnPct}
+            className={`mt-1 block font-display text-2xl font-bold ${changeClass(stats.returnPct)}`}
+          />
         </div>
       </div>
 

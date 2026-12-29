@@ -242,22 +242,44 @@ export function AntAvatar({ size = 36, className = '' }: { size?: number; classN
   return <PixelSprite rows={ANT_AVATAR} palette={ANT_COLORS} size={size} className={className} />;
 }
 
-export function RobotAvatar({ size = 36, className = '' }: { size?: number; className?: string }) {
+export function RobotAvatar({
+  size = 36,
+  className = '',
+  blink = true,
+}: {
+  size?: number;
+  className?: string;
+  blink?: boolean;
+}) {
   return (
-    <PixelSprite
-      rows={ROBOT_AVATAR}
-      palette={{
-        ...ANT_COLORS,
-        s: '#AEB9CE',
-        c: '#1B243B',
-        e: '#5FE3FF',
-        r: '#E53935',
-        y: '#F5C542',
-        d: '#5A6785',
-      }}
-      size={size}
-      className={className}
-    />
+    <span className={`relative inline-flex shrink-0 ${className}`}>
+      <PixelSprite
+        rows={ROBOT_AVATAR}
+        palette={{
+          ...ANT_COLORS,
+          s: '#AEB9CE',
+          c: '#1B243B',
+          e: '#5FE3FF',
+          r: '#E53935',
+          y: '#F5C542',
+          d: '#5A6785',
+        }}
+        size={size}
+      />
+      {blink && (
+        <svg
+          viewBox="0 0 12 12"
+          width={size}
+          height={size}
+          className="pixelated pointer-events-none absolute inset-0 h-full w-full"
+          shapeRendering="crispEdges"
+          aria-hidden="true"
+        >
+          <rect className="bot-eyelid" x="4" y="5" width="1.4" height="1" fill="#1B243B" />
+          <rect className="bot-eyelid" x="6.6" y="5" width="1.4" height="1" fill="#1B243B" />
+        </svg>
+      )}
+    </span>
   );
 }
 

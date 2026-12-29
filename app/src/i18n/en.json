@@ -391,5 +391,12 @@
   "howto.5.desc": "You can change your game settings anytime from the top bar.",
   "howto.5.p1": "Switch between 5 languages (Korean, English, Chinese, Japanese, Spanish) at the top.",
   "howto.5.p2": "One mute toggle turns off BGM and sound effects together.",
-  "howto.5.p3": "Keep your recovery code from My Info to continue on another device."
+  "howto.5.p3": "Keep your recovery code from My Info to continue on another device.",
+  "season.auto": "Auto",
+  "season.spring": "Spring",
+  "season.summer": "Summer",
+  "season.autumn": "Autumn",
+  "season.winter": "Winter",
+  "season.toggle": "Switch season theme (auto/spring/summer/autumn/winter)",
+  "ticker.label": "Market ticker"
 }

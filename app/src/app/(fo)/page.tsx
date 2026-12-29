@@ -6,7 +6,8 @@ import { useRouter } from 'next/navigation';
 import { useMock } from '@/lib/mock/MockProvider';
 import { useI18n } from '@/lib/i18n/I18nProvider';
 import { Modal, useToast } from '@/components/ui';
-import { PackageAntLogo, AntAvatar, RobotAvatar } from '@/components/PixelSprite';
+import { AntAvatar } from '@/components/PixelSprite';
+import { CountUpPct, CountUpWon, LobbyAntMascot } from '@/components/Juice';
 import type { League, LeagueStatus } from '@/lib/mock/data';
 
 export default function LobbyPage() {
@@ -88,7 +89,7 @@ export default function LobbyPage() {
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div className="flex items-start gap-3">
             <div className="hidden sm:block">
-              <PackageAntLogo size={72} />
+              <LobbyAntMascot size={84} />
             </div>
             <div>
               <div className="font-pixel text-[11px] tracking-widest text-[#B8860B]">
@@ -122,12 +123,12 @@ export default function LobbyPage() {
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <Link href="/leagues/new" className="pixel-btn">
+          <Link href="/leagues/new" className="pixel-btn px-btn">
             ＋ {t('lobby.create')}
           </Link>
           <button
             type="button"
-            className="pixel-btn pixel-btn-navy"
+            className="pixel-btn px-btn pixel-btn-navy"
             onClick={() => {
               setInviteOpen(true);
               setInviteError(null);
@@ -332,14 +333,15 @@ function LobbyLeagueCard({
               {t('lobby.myRank', { rank: me.rank, total: ranking.length })}
             </span>
             {league.status !== 'scheduled' ? (
-              <span className={`font-display text-lg font-bold ${changeClass(me.returnPct)}`}>
-                {formatPct(me.returnPct)}
-              </span>
+              <CountUpPct
+                value={me.returnPct}
+                className={`font-display text-lg font-bold ${changeClass(me.returnPct)}`}
+              />
             ) : (
               <span className="text-sm text-muted">{t('lobby.noPeriod')}</span>
             )}
             {league.status !== 'scheduled' && (
-              <span className="font-pixel text-xs text-[#5A4A35]">{formatWon(me.total)}</span>
+              <CountUpWon value={me.total} className="font-pixel text-xs text-[#5A4A35]" />
             )}
           </div>
         ) : (

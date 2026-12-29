@@ -6,6 +6,7 @@ import { I18nProvider } from '@/lib/i18n/I18nProvider';
 import { AudioProvider } from '@/lib/audio/AudioProvider';
 import { ToastProvider } from '@/components/ui';
 import { HowToPlayProvider } from '@/components/HowToPlayModal';
+import { SeasonProvider } from '@/components/SeasonLayer';
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
@@ -13,7 +14,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <I18nProvider>
         <AudioProvider>
           <ToastProvider>
-            <HowToPlayProvider>{children}</HowToPlayProvider>
+            <HowToPlayProvider>
+              <SeasonProvider>{children}</SeasonProvider>
+            </HowToPlayProvider>
           </ToastProvider>
         </AudioProvider>
       </I18nProvider>

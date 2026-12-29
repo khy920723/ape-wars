@@ -302,7 +302,7 @@ export function HowToPlayModal({ open, onClose }: { open: boolean; onClose: () =
 
   return (
     <div
-      className="fixed inset-0 z-[85] flex items-center justify-center bg-[#0D1322]/80 p-2 sm:p-4"
+      className="modal-overlay fixed inset-0 z-[85] flex items-center justify-center bg-[#0D1322]/80 p-2 sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -311,7 +311,7 @@ export function HowToPlayModal({ open, onClose }: { open: boolean; onClose: () =
         role="dialog"
         aria-modal="true"
         aria-labelledby="howto-title"
-        className="pixel-panel flex max-h-[92vh] w-[92vw] max-w-lg flex-col overflow-hidden"
+        className="modal-panel pixel-panel flex max-h-[92vh] w-[92vw] max-w-lg flex-col overflow-hidden"
         style={{ maxHeight: '92dvh' }}
       >
         {/* 상단 바: 배지 · 단계 표시 · 닫기(X) */}

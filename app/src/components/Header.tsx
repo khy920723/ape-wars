@@ -10,6 +10,14 @@ import { useToast } from '@/components/ui';
 import { useHowToPlay } from '@/components/HowToPlayModal';
 import { PackageAntLogo, SpeakerIcon } from '@/components/PixelSprite';
 import { BASE_DATE, type Lang } from '@/lib/mock/data';
+import { useSeason } from '@/components/SeasonLayer';
+
+const SEASON_ICON: Record<string, string> = {
+  spring: '🌸',
+  summer: '💧',
+  autumn: '🍁',
+  winter: '❄️',
+};
 
 export function Header() {
   const pathname = usePathname() || '/';
@@ -18,6 +26,7 @@ export function Header() {
   const { muted, toggleMuted } = useAudio();
   const { showToast } = useToast();
   const { openHowTo } = useHowToPlay();
+  const { mode: seasonMode, season, cycleMode } = useSeason();
 
   const leagueMatch = pathname.match(/^\/leagues\/([^/]+)(?:\/(.*))?$/);
   const leagueId = leagueMatch?.[1];
@@ -146,6 +155,21 @@ export function Header() {
               </option>
             ))}
           </select>
+
+          <button
+            type="button"
+            onClick={cycleMode}
+            aria-label={t('season.toggle')}
+            title={t('season.toggle')}
+            className="pixel-btn pixel-btn-navy pixel-btn-sm min-h-[44px] border-[#3A2C18] px-2"
+          >
+            <span aria-hidden="true" className="text-base leading-none">
+              {SEASON_ICON[season]}
+            </span>
+            <span className="font-pixel text-[10px] text-gold">
+              {seasonMode === 'auto' ? t('season.auto') : t(`season.${seasonMode}`)}
+            </span>
+          </button>
 
           <button
             type="button"

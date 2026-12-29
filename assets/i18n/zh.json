@@ -391,5 +391,12 @@
   "howto.5.desc": "随时可以在顶部更改游戏设置。",
   "howto.5.p1": "在顶部切换 5 种语言（韩语·英语·中文·日语·西班牙语）。",
   "howto.5.p2": "一个统一的静音开关同时关闭 BGM 和音效。",
-  "howto.5.p3": "要在其他设备继续，请保存“我的信息”里的恢复码。"
+  "howto.5.p3": "要在其他设备继续，请保存“我的信息”里的恢复码。",
+  "season.auto": "自动",
+  "season.spring": "春天",
+  "season.summer": "夏天",
+  "season.autumn": "秋天",
+  "season.winter": "冬天",
+  "season.toggle": "切换季节主题（自动·春·夏·秋·冬）",
+  "ticker.label": "今日行情"
 }

@@ -391,5 +391,12 @@
   "howto.5.desc": "Puedes cambiar los ajustes del juego en cualquier momento desde la barra superior.",
   "howto.5.p1": "Cambia entre 5 idiomas (coreano, inglés, chino, japonés y español) arriba.",
   "howto.5.p2": "Un solo botón de silencio apaga la música BGM y los efectos de sonido.",
-  "howto.5.p3": "Guarda tu código de recuperación en Mi perfil para seguir en otro dispositivo."
+  "howto.5.p3": "Guarda tu código de recuperación en Mi perfil para seguir en otro dispositivo.",
+  "season.auto": "Auto",
+  "season.spring": "Primavera",
+  "season.summer": "Verano",
+  "season.autumn": "Otoño",
+  "season.winter": "Invierno",
+  "season.toggle": "Cambiar tema de estación (auto/prim/ver/oto/inv)",
+  "ticker.label": "Cotizaciones de hoy"
 }

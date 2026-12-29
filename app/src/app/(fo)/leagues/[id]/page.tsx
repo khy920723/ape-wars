@@ -24,6 +24,7 @@ import {
   type CardCode,
   type CardSlot,
 } from '@/lib/mock/data';
+import { CountUpPct, CountUpWon, CrownIcon } from '@/components/Juice';
 
 function addDays(dateStr: string, days: number) {
   const d = new Date(`${dateStr.slice(0, 10)}T00:00:00Z`);
@@ -317,12 +318,14 @@ export default function LeagueDetailPage() {
               </div>
             </div>
             <div className="mt-2 flex flex-wrap items-end gap-x-3 gap-y-1">
-              <span className="font-display text-[26px] font-bold text-up sm:text-[34px]">
-                {formatWon(me.total)}
-              </span>
-              <span className={`font-display text-xl font-bold sm:text-2xl ${changeClass(me.returnPct)}`}>
-                {formatPct(me.returnPct)}
-              </span>
+              <CountUpWon
+                value={me.total}
+                className="font-display text-[26px] font-bold text-up sm:text-[34px]"
+              />
+              <CountUpPct
+                value={me.returnPct}
+                className={`font-display text-xl font-bold sm:text-2xl ${changeClass(me.returnPct)}`}
+              />
               <span className="mb-1 font-pixel text-[11px] text-[#6B5A42]">
                 {league.status === 'closed' ? t('league.finalRanking') : t('league.totalAsset')}
               </span>
@@ -424,28 +427,35 @@ export default function LeagueDetailPage() {
                             ? t(`card.${code}.name`)
                             : t('league.pickHint')
                         }
-                        className="relative aspect-[2/3] w-full [perspective:900px] disabled:cursor-default"
+                        className="card-slot group relative aspect-[2/3] w-full [perspective:900px] disabled:cursor-default"
                       >
                         <div
-                          className={`relative h-full w-full transition-transform duration-500 [transform-style:preserve-3d] ${
-                            picked ? '[transform:rotateY(180deg)]' : 'hover:-translate-y-1'
-                          }`}
+                          className={`relative h-full w-full ${picked ? '' : 'card-float-on'}`}
+                          style={
+                            picked ? undefined : { animationDelay: `${(slot.slot % 5) * 0.22}s` }
+                          }
                         >
-                          {/* back */}
-                          <div className="absolute inset-0 overflow-hidden border-[3px] border-[#3A2C18] bg-[#1B2A52] p-1 shadow-[3px_3px_0_0_rgba(58,44,24,0.4)] [backface-visibility:hidden]">
-                            <CardBackArt />
-                          </div>
-                          {/* front */}
                           <div
-                            className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 overflow-hidden border-[3px] bg-[#FFF9E8] p-1 shadow-[3px_3px_0_0_rgba(58,44,24,0.4)] [backface-visibility:hidden] [transform:rotateY(180deg)] sm:gap-1 sm:p-2"
-                            style={{ borderColor: CARD_META[code].color }}
+                            className={`card-flip relative h-full w-full [transform-style:preserve-3d] ${
+                              picked ? 'is-flipped' : ''
+                            }`}
                           >
-                            <CardIcon code={code} size={34} />
-                            <div className="text-center font-pixel text-[10px] font-bold leading-tight text-navy sm:text-[12px]">
-                              {t(`card.${code}.name`)}
+                            {/* back */}
+                            <div className="absolute inset-0 overflow-hidden border-[3px] border-[#3A2C18] bg-[#1B2A52] p-1 shadow-[3px_3px_0_0_rgba(58,44,24,0.4)] [backface-visibility:hidden]">
+                              <CardBackArt />
                             </div>
-                            <div className="hidden text-center text-[9px] leading-tight text-[#5A4A35] sm:line-clamp-3 sm:block">
-                              {t(`card.${code}.desc`)}
+                            {/* front */}
+                            <div
+                              className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 overflow-hidden border-[3px] bg-[#FFF9E8] p-1 shadow-[3px_3px_0_0_rgba(58,44,24,0.4)] [backface-visibility:hidden] [transform:rotateY(180deg)] sm:gap-1 sm:p-2"
+                              style={{ borderColor: CARD_META[code].color }}
+                            >
+                              <CardIcon code={code} size={34} />
+                              <div className="text-center font-pixel text-[10px] font-bold leading-tight text-navy sm:text-[12px]">
+                                {t(`card.${code}.name`)}
+                              </div>
+                              <div className="hidden text-center text-[9px] leading-tight text-[#5A4A35] sm:line-clamp-3 sm:block">
+                                {t(`card.${code}.desc`)}
+                              </div>
                             </div>
                           </div>
                         </div>
@@ -455,7 +465,7 @@ export default function LeagueDetailPage() {
                         {picked && !slot.used && code !== 'shield' && (
                           <button
                             type="button"
-                            className="pixel-btn pixel-btn-sm min-h-[34px] w-full px-1 py-0.5 text-[11px] sm:text-xs"
+                            className="pixel-btn px-btn pixel-btn-sm min-h-[34px] w-full px-1 py-0.5 text-[11px] sm:text-xs"
                             onClick={() => openTargetModal(slot.slot)}
                           >
                             {t('league.useCard')}
@@ -850,9 +860,21 @@ function RankMark({ rank }: { rank: number }) {
     const border = rank === 1 ? '#B8860B' : rank === 2 ? '#7A8599' : '#8A4B1E';
     return (
       <div
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-[3px] font-display text-sm font-bold text-[#2A2318] shadow-[2px_2px_0_0_rgba(0,0,0,0.3)]"
+        className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-[3px] font-display text-sm font-bold text-[#2A2318] shadow-[2px_2px_0_0_rgba(0,0,0,0.3)]"
         style={{ backgroundColor: bg, borderColor: border }}
       >
+        {rank === 1 && (
+          <>
+            <span className="animate-crown pointer-events-none absolute -top-[19px] left-1/2 -translate-x-1/2">
+              <CrownIcon size={24} />
+            </span>
+            <span className="animate-twinkle pointer-events-none absolute -left-1.5 -top-2 h-1.5 w-1.5 bg-[#FFF1B8]" />
+            <span
+              className="animate-twinkle pointer-events-none absolute -right-1.5 -top-3 h-1.5 w-1.5 bg-gold"
+              style={{ animationDelay: '0.45s' }}
+            />
+          </>
+        )}
         {rank}
       </div>
     );

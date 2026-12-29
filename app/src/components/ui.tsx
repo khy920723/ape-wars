@@ -29,14 +29,14 @@ export function Modal({
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-[#0d1322]/70 p-4"
+      className="modal-overlay fixed inset-0 z-[80] flex items-center justify-center bg-[#0d1322]/70 p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
       role="dialog"
       aria-modal="true"
     >
-      <div className={`pixel-panel w-full ${maxWidth} max-h-[88vh] overflow-y-auto scrollbar-pixel p-4 sm:p-5`}>
+      <div className={`modal-panel pixel-panel w-full ${maxWidth} max-h-[88vh] overflow-y-auto scrollbar-pixel p-4 sm:p-5`}>
         {title && (
           <div className="mb-3 flex items-start justify-between gap-3">
             <h2 className="font-display text-lg font-bold text-navy">{title}</h2>

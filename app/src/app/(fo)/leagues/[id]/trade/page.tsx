@@ -8,6 +8,7 @@ import { useI18n } from '@/lib/i18n/I18nProvider';
 import { Modal, useToast } from '@/components/ui';
 import { StockChart } from '@/components/StockChart';
 import { CardIcon, RobotAvatar } from '@/components/PixelSprite';
+import { CountUpWon, OrderBurst } from '@/components/Juice';
 import { MOCK_CARD_DAY } from '@/lib/mock/data';
 
 export default function TradePage() {
@@ -43,6 +44,7 @@ export default function TradePage() {
   const [qty, setQty] = useState('1');
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [burstId, setBurstId] = useState(0);
 
   useEffect(() => {
     if (stockList.length > 0 && !stockList.some((s) => s.id === selectedId)) {
@@ -202,6 +204,7 @@ export default function TradePage() {
     if (res.ok) {
       const sideLabel = t(side === 'buy' ? 'trade.buy' : 'trade.sell');
       showToast(t('trade.ordered', { side: sideLabel, qty: qtyNum }));
+      setBurstId(Date.now());
       setQty('1');
       setErrorMsg(null);
     } else {
@@ -296,7 +299,7 @@ export default function TradePage() {
               </div>
               <div className="text-right">
                 <div className="font-display text-[28px] font-bold leading-none text-navy sm:text-[34px]">
-                  {formatWon(stock.price)}
+                  <CountUpWon value={stock.price} />
                 </div>
                 <div className={`mt-1 font-display text-sm font-bold ${changeClass(stock.changeRate)}`}>
                   {delta < 0 ? '▼' : delta > 0 ? '▲' : '■'}{' '}
@@ -460,9 +463,7 @@ export default function TradePage() {
 
                 <div className="pixel-inset flex items-center justify-between gap-2 px-3 py-2.5">
                   <span className="font-bold text-[#5A4A35]">{t('trade.estimate')}</span>
-                  <span className="font-display text-xl font-bold text-navy">
-                    {formatWon(estimated)}
-                  </span>
+                  <CountUpWon value={estimated} className="font-display text-xl font-bold text-navy" />
                 </div>
 
                 {errorMsg && (
@@ -478,7 +479,7 @@ export default function TradePage() {
                 ) : (
                   <button
                     type="button"
-                    className={`pixel-btn w-full py-3 font-display text-lg ${
+                    className={`pixel-btn px-btn w-full py-3 font-display text-lg ${
                       side === 'buy' ? 'pixel-btn-red' : 'pixel-btn-blue'
                     }`}
                     onClick={askOrder}
@@ -537,6 +538,8 @@ export default function TradePage() {
           <span>{t('trade.priceNote')}</span>
         </div>
       </section>
+
+      {burstId > 0 && <OrderBurst burstId={burstId} />}
 
       {/* Order confirm modal */}
       <Modal
