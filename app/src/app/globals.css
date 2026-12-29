@@ -659,7 +659,9 @@ textarea:focus-visible {
   }
 }
 .page-enter {
-  animation: pageEnter 220ms steps(4, end) both;
+  /* fill-mode both로 transform이 남으면 내부 fixed 모달의 기준점이 페이지 상자로 바뀌어
+     푸터 뒤로 겹친다. 종료 후 원래 transform: none으로 돌아가게 한다. */
+  animation: pageEnter 220ms steps(4, end);
 }
 @keyframes modalOverlayIn {
   0% {
