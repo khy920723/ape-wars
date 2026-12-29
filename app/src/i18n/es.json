@@ -429,5 +429,15 @@
   "data.example": "Datos de ejemplo",
   "err.maxActiveLeagues": "Puedes participar en hasta 2 ligas a la vez. Inténtalo de nuevo cuando una termine.",
   "join.liveJoinTitle": "Unirse con código de invitación",
-  "join.liveJoinDesc": "Únete a la liga con el código de invitación {code}. Serás llevado a la pantalla de la liga."
+  "join.liveJoinDesc": "Únete a la liga con el código de invitación {code}. Serás llevado a la pantalla de la liga.",
+  "me.avatarTitle": "Mi personaje",
+  "me.avatarDesc": "Elige el personaje de 16 bits que te representa en las ligas y la clasificación.",
+  "me.avatarSaved": "Personaje guardado.",
+  "me.avatarError": "No se pudo guardar el personaje.",
+  "avatar.bull": "Hormiga alcista",
+  "avatar.bear": "Oso bajista",
+  "avatar.cat": "Gato",
+  "avatar.dog": "Shiba Inu",
+  "avatar.rabbit": "Conejo",
+  "avatar.frog": "Rana"
 }

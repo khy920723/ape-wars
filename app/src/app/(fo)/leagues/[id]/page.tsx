@@ -7,10 +7,10 @@ import { useMock } from '@/lib/mock/MockProvider';
 import { useI18n } from '@/lib/i18n/I18nProvider';
 import { Modal, useToast } from '@/components/ui';
 import {
-  AntAvatar,
   CardBackArt,
   CardIcon,
   RobotAvatar,
+  UserAvatar,
 } from '@/components/PixelSprite';
 import {
   CardEffectOverlay,
@@ -421,7 +421,7 @@ export default function LeagueDetailPage() {
                             : 'border-[#B8860B] bg-[#FFF3C4] shadow-[2px_2px_0_0_#B8860B]'
                         }`}
                       >
-                        {isBot ? <RobotAvatar size={30} /> : <AntAvatar size={30} />}
+                        {isBot ? <RobotAvatar size={30} /> : <UserAvatar avatarKey={u?.avatarKey} size={30} />}
                         <span className="w-full truncate text-center font-pixel text-[10px] font-bold text-navy">
                           {u?.nickname ?? '?'}
                         </span>
@@ -799,7 +799,7 @@ export default function LeagueDetailPage() {
                     }`}
                   >
                     <RankMark rank={row.rank} />
-                    {row.user.isBot ? <RobotAvatar size={34} /> : <AntAvatar size={34} />}
+                    {row.user.isBot ? <RobotAvatar size={34} /> : <UserAvatar avatarKey={row.user.avatarKey} size={34} />}
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1 font-bold text-navy">
                         <span className="truncate">{row.user.nickname}</span>
@@ -953,7 +953,7 @@ export default function LeagueDetailPage() {
                       onClick={() => handleUseOn(row.user.id)}
                       className="flex min-h-[54px] w-full items-center gap-2 border-[3px] border-[#3A2C18] bg-[#FFFDF5] px-3 py-2 text-left shadow-[0_3px_0_0_#B99A5B] disabled:cursor-not-allowed disabled:bg-[#E8DFC8] disabled:opacity-70"
                     >
-                      {row.user.isBot ? <RobotAvatar size={32} /> : <AntAvatar size={32} />}
+                      {row.user.isBot ? <RobotAvatar size={32} /> : <UserAvatar avatarKey={row.user.avatarKey} size={32} />}
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1 font-bold text-navy">
                           <span>{row.user.nickname}</span>

@@ -1,5 +1,9 @@
 import React from 'react';
-import type { CardCode } from '@/lib/mock/data';
+import {
+  normalizeAvatarKey,
+  type AvatarKey,
+  type CardCode,
+} from '@/lib/mock/data';
 
 export function PixelSprite({
   rows,
@@ -240,6 +244,180 @@ const CARD_ICON_PALETTE: Record<string, string> = {
 
 export function AntAvatar({ size = 36, className = '' }: { size?: number; className?: string }) {
   return <PixelSprite rows={ANT_AVATAR} palette={ANT_COLORS} size={size} className={className} />;
+}
+
+/* ------------------------------------------------------------------ */
+/* D-107: 선택 가능한 16비트 도트 캐릭터 6종 (12x12, ANT_AVATAR와 동일 톤) */
+/* ------------------------------------------------------------------ */
+
+const BEAR_PALETTE: Record<string, string> = {
+  e: '#5A3A1E',
+  b: '#8B5A2B',
+  m: '#C99A6B',
+  w: '#FFF9E8',
+  k: '#2A2318',
+  s: '#FFF9E8',
+  n: '#1B243B',
+  N: '#2B3858',
+  r: '#E53935',
+};
+
+const CAT_PALETTE: Record<string, string> = {
+  o: '#F2B455',
+  d: '#C97B2E',
+  p: '#F7A8B8',
+  m: '#FFF1C9',
+  w: '#FFF9E8',
+  k: '#2A2318',
+  n: '#1B243B',
+  N: '#2B3858',
+  r: '#E53935',
+};
+
+const DOG_PALETTE: Record<string, string> = {
+  g: '#E0A030',
+  d: '#A86B1F',
+  m: '#FFF1C9',
+  w: '#FFF9E8',
+  k: '#2A2318',
+  n: '#1B243B',
+  N: '#2B3858',
+  r: '#E53935',
+};
+
+const RABBIT_PALETTE: Record<string, string> = {
+  w: '#FFF9E8',
+  c: '#E8DCC8',
+  p: '#F7A8B8',
+  k: '#2A2318',
+  n: '#1B243B',
+  N: '#2B3858',
+  r: '#E53935',
+};
+
+const FROG_PALETTE: Record<string, string> = {
+  g: '#5CBF4A',
+  d: '#2E7D32',
+  m: '#C7EE9E',
+  w: '#FFF9E8',
+  k: '#2A2318',
+  n: '#1B243B',
+  N: '#2B3858',
+  r: '#E53935',
+};
+
+export const AVATAR_ART: Record<AvatarKey, { rows: string[]; palette: Record<string, string> }> = {
+  bull: { rows: ANT_AVATAR, palette: ANT_COLORS },
+  bear: {
+    palette: BEAR_PALETTE,
+    rows: [
+      '.ee......ee.',
+      '.eee....eee.',
+      '.eeeeeeeeee.',
+      '.ebbbbbbbbe.',
+      '.bbbbbbbbbb.',
+      '.bbwwbbwwbb.',
+      '.bbwkbbwkbb.',
+      '.bbbmmmmbbb.',
+      '..bbmkkmmb..',
+      '...ssrrss...',
+      '..nnnrrnnn..',
+      '..nNnrrnNn..',
+    ],
+  },
+  cat: {
+    palette: CAT_PALETTE,
+    rows: [
+      '.o........o.',
+      '.oo......oo.',
+      '.opo....opo.',
+      '.oooooooooo.',
+      '.ommmmmmmmo.',
+      '.omwwmmwwmo.',
+      '.omwkmmwkmo.',
+      '.mmmmkmmmmm.',
+      '..mmkkkkmm..',
+      '...nrrrrn...',
+      '..nnnrrnnn..',
+      '..nNnrrnNn..',
+    ],
+  },
+  dog: {
+    palette: DOG_PALETTE,
+    rows: [
+      '.g........g.',
+      '.gg......gg.',
+      '.gdg....gdg.',
+      '.gggggggggg.',
+      '.ggmmmmmmgg.',
+      '.gmwwmmwwmg.',
+      '.gmwkmmwkmg.',
+      '.gmmmmmmmmg.',
+      '..gmmkkmmg..',
+      '...nrrrrn...',
+      '..nnnrrnnn..',
+      '..nNnrrnNn..',
+    ],
+  },
+  rabbit: {
+    palette: RABBIT_PALETTE,
+    rows: [
+      '..ww....ww..',
+      '..wp....pw..',
+      '..wp....pw..',
+      '..ww....ww..',
+      '.wwwwwwwwww.',
+      '.wwwwwwwwww.',
+      '.wwkkwwkkww.',
+      '.wwwwwwwwww.',
+      '..wwwppwww..',
+      '...nrrrrn...',
+      '..nnnrrnnn..',
+      '..nNnrrnNn..',
+    ],
+  },
+  frog: {
+    palette: FROG_PALETTE,
+    rows: [
+      '.gg......gg.',
+      '.ggg....ggg.',
+      '.gggggggggg.',
+      '.gggggggggg.',
+      '.ggwwggwwgg.',
+      '.ggwkggwkgg.',
+      '.gggggggggg.',
+      '.ggmmmmmmgg.',
+      '..ggddddgg..',
+      '...nrrrrn...',
+      '..nnnrrnnn..',
+      '..nNnrrnNn..',
+    ],
+  },
+};
+
+/** 설정된 avatarKey에 맞는 캐릭터를 그린다. 값이 없거나 알 수 없으면 기본 bull. */
+export function UserAvatar({
+  avatarKey,
+  size = 36,
+  className = '',
+  title,
+}: {
+  avatarKey?: string | null;
+  size?: number;
+  className?: string;
+  title?: string;
+}) {
+  const key = normalizeAvatarKey(avatarKey);
+  const art = AVATAR_ART[key];
+  return (
+    <PixelSprite
+      rows={art.rows}
+      palette={art.palette}
+      size={size}
+      className={className}
+      title={title}
+    />
+  );
 }
 
 export function RobotAvatar({

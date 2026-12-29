@@ -429,5 +429,15 @@
   "data.example": "サンプルデータ",
   "err.maxActiveLeagues": "参加できる部屋は最大2つです。終了してからもう一度お試しください。",
   "join.liveJoinTitle": "招待コードで参加",
-  "join.liveJoinDesc": "招待コード {code} でリーグに参加します。参加するとリーグ画面に移動します。"
+  "join.liveJoinDesc": "招待コード {code} でリーグに参加します。参加するとリーグ画面に移動します。",
+  "me.avatarTitle": "マイキャラクター",
+  "me.avatarDesc": "リーグやランキングであなたを表す16ビットキャラクターを選びましょう。",
+  "me.avatarSaved": "キャラクターを保存しました。",
+  "me.avatarError": "キャラクターを保存できませんでした。",
+  "avatar.bull": "強気アリ",
+  "avatar.bear": "弱気相場のクマ",
+  "avatar.cat": "ネコ",
+  "avatar.dog": "柴犬",
+  "avatar.rabbit": "ウサギ",
+  "avatar.frog": "カエル"
 }

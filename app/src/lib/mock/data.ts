@@ -35,11 +35,26 @@ export const CARD_META: Record<
 export const MOCK_CARD_DAY = '2026-12-29';
 export const BASE_DATE = '2026-12-28';
 
+// D-107: 선택 가능한 16비트 도트 캐릭터 6종 (기본 bull = 황소 개미)
+export type AvatarKey = 'bull' | 'bear' | 'cat' | 'dog' | 'rabbit' | 'frog';
+export const AVATAR_KEYS: AvatarKey[] = ['bull', 'bear', 'cat', 'dog', 'rabbit', 'frog'];
+export const DEFAULT_AVATAR_KEY: AvatarKey = 'bull';
+export const AVATAR_STORAGE_KEY = 'apewars.avatar';
+
+export function isAvatarKey(v: unknown): v is AvatarKey {
+  return typeof v === 'string' && (AVATAR_KEYS as string[]).includes(v);
+}
+
+export function normalizeAvatarKey(v: unknown): AvatarKey {
+  return isAvatarKey(v) ? v : DEFAULT_AVATAR_KEY;
+}
+
 export interface User {
   id: string;
   nickname: string;
   isBot: boolean;
   botStrategy?: BotStrategy;
+  avatarKey?: AvatarKey;
 }
 
 export interface Theme {

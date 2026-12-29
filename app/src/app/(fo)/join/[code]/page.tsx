@@ -6,7 +6,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useMock } from '@/lib/mock/MockProvider';
 import { useI18n } from '@/lib/i18n/I18nProvider';
 import { Modal, useToast } from '@/components/ui';
-import { AntAvatar, PackageAntLogo } from '@/components/PixelSprite';
+import { PackageAntLogo, UserAvatar } from '@/components/PixelSprite';
 
 export default function JoinPage() {
   const params = useParams<{ code: string }>();
@@ -288,7 +288,7 @@ export default function JoinPage() {
           ) : (
             <>
               <div className="flex items-center justify-center gap-2 text-sm text-[#5A4A35]">
-                <AntAvatar size={28} />
+                <UserAvatar avatarKey={currentUser.avatarKey} size={28} />
                 <span className="font-bold text-navy">{currentUser.nickname}</span>
                 {state.nicknameSet && (
                   <span className="font-pixel text-[10px] text-[#6B5A42]">

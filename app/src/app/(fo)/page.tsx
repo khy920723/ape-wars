@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useMock } from '@/lib/mock/MockProvider';
 import { useI18n } from '@/lib/i18n/I18nProvider';
 import { Modal, useToast } from '@/components/ui';
-import { AntAvatar } from '@/components/PixelSprite';
+import { AntAvatar, UserAvatar } from '@/components/PixelSprite';
 import { CountUpPct, CountUpWon, LobbyAntMascot } from '@/components/Juice';
 import type { League, LeagueStatus } from '@/lib/mock/data';
 
@@ -95,12 +95,19 @@ export default function LobbyPage() {
               <LobbyAntMascot size={84} />
             </div>
             <div>
-              <div className="font-pixel text-[11px] tracking-widest text-[#B8860B]">
-                {t('app.subtitle')}
+              <div className="flex items-center gap-3">
+                <div className="border-[3px] border-[#3A2C18] bg-[#FDF1D7] p-1.5 shadow-[2px_2px_0_0_#B8860B]">
+                  <UserAvatar avatarKey={currentUser.avatarKey} size={46} />
+                </div>
+                <div>
+                  <div className="font-pixel text-[11px] tracking-widest text-[#B8860B]">
+                    {t('app.subtitle')}
+                  </div>
+                  <h1 className="mt-1 font-display text-xl font-bold text-navy sm:text-2xl">
+                    {t('lobby.hello', { name: currentUser.nickname })}
+                  </h1>
+                </div>
               </div>
-              <h1 className="mt-1 font-display text-xl font-bold text-navy sm:text-2xl">
-                {t('lobby.hello', { name: currentUser.nickname })}
-              </h1>
               <p className="mt-1 max-w-xl text-sm text-[#5A4A35]">{t('lobby.nicknameDesc')}</p>
             </div>
           </div>
@@ -202,6 +209,7 @@ export default function LobbyPage() {
                     people={getMembers(league.id).filter((m) => !getUser(m.userId)?.isBot).length}
                     bots={getMembers(league.id).filter((m) => getUser(m.userId)?.isBot).length}
                     ranking={getRanking(league.id)}
+                    myAvatarKey={currentUser.avatarKey}
                     formatWon={formatWon}
                     formatPct={formatPct}
                     changeClass={changeClass}
@@ -272,6 +280,7 @@ function LobbyLeagueCard({
   people,
   bots,
   ranking,
+  myAvatarKey,
   formatWon,
   formatPct,
   changeClass,
@@ -283,6 +292,7 @@ function LobbyLeagueCard({
   people: number;
   bots: number;
   ranking: ReturnType<ReturnType<typeof useMock>['getRanking']>;
+  myAvatarKey?: string;
   formatWon: (n: number) => string;
   formatPct: (n: number) => string;
   changeClass: (n: number) => string;
@@ -333,7 +343,8 @@ function LobbyLeagueCard({
 
       <div className="mt-3 flex items-end justify-between gap-2 border-t-2 border-dashed border-[#B99A5B] pt-2">
         {me ? (
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <UserAvatar avatarKey={me.user.avatarKey ?? myAvatarKey} size={24} />
             <span className="font-pixel text-xs text-[#6B5A42]">
               {t('lobby.myRank', { rank: me.rank, total: ranking.length })}
             </span>

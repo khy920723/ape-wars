@@ -14,6 +14,8 @@ import { useLiveBackend } from '@/lib/supabase/live';
 import {
   AdminAction,
   AdminActionType,
+  AVATAR_STORAGE_KEY,
+  AvatarKey,
   CardCode,
   CardEvent,
   CardSlot,
@@ -31,6 +33,7 @@ import {
   Stock,
   User,
   createInitialState,
+  isAvatarKey,
   memberIdOf,
   nowKstIso,
 } from './data';
@@ -82,6 +85,7 @@ export type SimpleError =
   | 'same_effect'
   | 'no_holding'
   | 'max_leagues'
+  | 'avatar_invalid'
   | 'not_configured';
 
 export type OrderError =
@@ -195,6 +199,8 @@ export interface MockContextValue {
   ensureCards: (leagueId: string) => Promise<void>;
   switchUser: (userId: string) => void;
   updateNickname: (name: string) => Promise<UpdateNicknameResult>;
+  /** D-107: 내 프로필 캐릭터 저장 (실연동 set_my_avatar RPC, 오프라인·미연결은 localStorage) */
+  updateAvatar: (key: AvatarKey) => Promise<{ ok: boolean; error?: SimpleError }>;
   createLeague: (input: CreateLeagueInput) => Promise<{ ok: boolean; leagueId?: string; error?: SimpleError }>;
   joinLeague: (code: string) => Promise<JoinResult>;
   editLeague: (
@@ -344,6 +350,26 @@ export function MockProvider({ children }: { children: React.ReactNode }) {
       // storage may be unavailable
     }
   }, [state, hydrated]);
+
+  // D-107: 미연결 모드에서 캐릭터가 아직 없으면 localStorage 값으로 보강
+  useEffect(() => {
+    if (!hydrated || liveEnabled) return;
+    try {
+      const raw = localStorage.getItem(AVATAR_STORAGE_KEY);
+      if (!isAvatarKey(raw)) return;
+      const prev = stateRef.current;
+      const cur = prev.users.find((u) => u.id === prev.currentUserId);
+      if (!cur || cur.isBot || cur.avatarKey) return;
+      commit({
+        ...prev,
+        users: prev.users.map((u) =>
+          u.id === prev.currentUserId && !u.isBot ? { ...u, avatarKey: raw } : u,
+        ),
+      });
+    } catch {
+      // ignore
+    }
+  }, [hydrated, liveEnabled, commit]);
 
   useEffect(() => {
     if (liveEnabled) {
@@ -547,6 +573,29 @@ export function MockProvider({ children }: { children: React.ReactNode }) {
           u.id === prev.currentUserId && !u.isBot ? { ...u, nickname: trimmed } : u,
         ),
       });
+      return { ok: true };
+    },
+    [commit],
+  );
+
+  // D-107: 미연결(목업) 모드 캐릭터 저장 — 상태 + localStorage 폴백
+  const updateAvatar = useCallback(
+    (key: AvatarKey) => {
+      if (!isAvatarKey(key)) {
+        return { ok: false, error: 'avatar_invalid' as SimpleError };
+      }
+      const prev = stateRef.current;
+      commit({
+        ...prev,
+        users: prev.users.map((u) =>
+          u.id === prev.currentUserId && !u.isBot ? { ...u, avatarKey: key } : u,
+        ),
+      });
+      try {
+        localStorage.setItem(AVATAR_STORAGE_KEY, key);
+      } catch {
+        // storage may be unavailable
+      }
       return { ok: true };
     },
     [commit],
@@ -1522,6 +1571,7 @@ export function MockProvider({ children }: { children: React.ReactNode }) {
     reissueRecoveryCode: async () => ({ ok: false, error: 'not_configured' as SimpleError }),
     linkDevice: async () => ({ ok: false, error: 'not_configured' as SimpleError }),
     updateNickname: async (name: string) => updateNickname(name),
+    updateAvatar: async (key: AvatarKey) => updateAvatar(key),
     createLeague: async (input: CreateLeagueInput) => createLeague(input),
     joinLeague: async (code: string) => joinLeague(code),
     editLeague: async (leagueId, patch) => editLeague(leagueId, patch),

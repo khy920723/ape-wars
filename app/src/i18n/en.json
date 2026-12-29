@@ -429,5 +429,15 @@
   "data.example": "Sample data",
   "err.maxActiveLeagues": "You can be in up to 2 leagues at a time. Please try again after one closes.",
   "join.liveJoinTitle": "Join with invite code",
-  "join.liveJoinDesc": "Join the league with invite code {code}. You will be taken to the league screen."
+  "join.liveJoinDesc": "Join the league with invite code {code}. You will be taken to the league screen.",
+  "me.avatarTitle": "My character",
+  "me.avatarDesc": "Pick the 16-bit character that represents you in leagues and rankings.",
+  "me.avatarSaved": "Character saved.",
+  "me.avatarError": "Couldn't save your character.",
+  "avatar.bull": "Bull Ant",
+  "avatar.bear": "Bear Market Bear",
+  "avatar.cat": "Cat",
+  "avatar.dog": "Shiba Inu",
+  "avatar.rabbit": "Rabbit",
+  "avatar.frog": "Frog"
 }

@@ -39,7 +39,13 @@ import type {
   Stock,
   Theme,
 } from '@/lib/mock/data';
-import { CARD_CODES } from '@/lib/mock/data';
+import {
+  AVATAR_STORAGE_KEY,
+  CARD_CODES,
+  isAvatarKey,
+  normalizeAvatarKey,
+  type AvatarKey,
+} from '@/lib/mock/data';
 import { getSupabaseBrowserClient } from './client';
 import * as db from './db';
 
@@ -540,8 +546,20 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
       const currentUserId = uid && profile ? profile.id : '';
       const nicknameSet = Boolean(uid && profile);
 
+      // D-107: 프로필 캐릭터 — DB 값 우선, 컬럼이 없거나 비었으면 기기 localStorage 폴백
+      let localAvatar: AvatarKey | null = null;
+      try {
+        const raw = typeof window !== 'undefined' ? localStorage.getItem(AVATAR_STORAGE_KEY) : null;
+        if (isAvatarKey(raw)) localAvatar = raw;
+      } catch {
+        localAvatar = null;
+      }
+      const profileAvatar: AvatarKey = normalizeAvatarKey(profile?.avatar_key || localAvatar);
+
       const users: User[] = [];
-      if (profile) users.push({ id: profile.id, nickname: profile.nickname, isBot: false });
+      if (profile) {
+        users.push({ id: profile.id, nickname: profile.nickname, isBot: false, avatarKey: profileAvatar });
+      }
       for (const u of userRows) {
         if (users.some((x) => x.id === u.id)) continue;
         users.push({
@@ -549,6 +567,7 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
           nickname: u.nickname,
           isBot: u.is_bot,
           botStrategy: u.is_bot ? mapBotStrategy(u.bot_strategy) : undefined,
+          avatarKey: u.is_bot ? undefined : normalizeAvatarKey(u.avatar_key),
         });
       }
       if (users.length === 0) users.push({ id: '', nickname: '', isBot: false });
@@ -965,7 +984,46 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
     [getSb, loadFromDb],
   );
 
-  const reissueRecoveryCode = useCallback(async () => {
+  // D-107: 내 프로필 캐릭터 저장 — set_my_avatar RPC, 실패(오프라인·미적용 DB) 시 localStorage 폴백
+  const updateAvatar = useCallback(
+    async (key: AvatarKey): Promise<{ ok: boolean; error?: SimpleError }> => {
+      if (!isAvatarKey(key)) return { ok: false, error: 'avatar_invalid' as SimpleError };
+      const applyLocal = () => {
+        const cur = stateRef.current;
+        commit({
+          ...cur,
+          users: cur.users.map((u) =>
+            u.id === cur.currentUserId && !u.isBot ? { ...u, avatarKey: key } : u,
+          ),
+        });
+        try {
+          localStorage.setItem(AVATAR_STORAGE_KEY, key);
+        } catch {
+          // storage may be unavailable
+        }
+      };
+      try {
+        const sb = getSb();
+        const { user, error } = await db.rpcSetMyAvatar(sb, key);
+        if (!error && user) {
+          applyLocal();
+          return { ok: true };
+        }
+        if (error?.code === 'err.db.bad_avatar') {
+          return { ok: false, error: 'avatar_invalid' as SimpleError };
+        }
+        // 오프라인·마이그레이션 전 DB(함수 없음)·세션 없음: 기기에만 저장
+        applyLocal();
+        return { ok: true };
+      } catch {
+        applyLocal();
+        return { ok: true };
+      }
+    },
+    [commit, getSb],
+  );
+
+  const reissueRecoveryCode = useCallback(async () => { 
     try {
       const sb = getSb();
       const { code, error } = await db.reissueRecoveryCode(sb);
@@ -1481,6 +1539,7 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
       ensureCards,
       switchUser,
       updateNickname,
+      updateAvatar,
       createLeague,
       joinLeague,
       editLeague,
@@ -1525,6 +1584,7 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
     ensureCards,
     switchUser,
     updateNickname,
+    updateAvatar,
     createLeague,
     joinLeague,
     editLeague,

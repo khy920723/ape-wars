@@ -429,5 +429,15 @@
   "data.example": "示例数据",
   "err.maxActiveLeagues": "最多只能同时参加 2 个房间。请在一个房间结束后再试。",
   "join.liveJoinTitle": "用邀请码参加",
-  "join.liveJoinDesc": "用邀请码 {code} 参加房间。参加后会进入房间画面。"
+  "join.liveJoinDesc": "用邀请码 {code} 参加房间。参加后会进入房间画面。",
+  "me.avatarTitle": "我的角色",
+  "me.avatarDesc": "选择在联赛和排行中代表你的16位角色。",
+  "me.avatarSaved": "角色已保存。",
+  "me.avatarError": "无法保存角色。",
+  "avatar.bull": "看涨蚂蚁",
+  "avatar.bear": "熊市熊",
+  "avatar.cat": "猫",
+  "avatar.dog": "柴犬",
+  "avatar.rabbit": "兔子",
+  "avatar.frog": "青蛙"
 }

@@ -5,8 +5,13 @@ import Link from 'next/link';
 import { useMock } from '@/lib/mock/MockProvider';
 import { useI18n, LANGS } from '@/lib/i18n/I18nProvider';
 import { Modal, useToast } from '@/components/ui';
-import { AntAvatar, PackageAntLogo } from '@/components/PixelSprite';
-import type { Lang } from '@/lib/mock/data';
+import { PackageAntLogo, UserAvatar } from '@/components/PixelSprite';
+import {
+  AVATAR_KEYS,
+  normalizeAvatarKey,
+  type AvatarKey,
+  type Lang,
+} from '@/lib/mock/data';
 
 function generateRecoveryCode() {
   const alphabet = 'ABCDEFGHJKMNPQRSTVWXYZ0123456789';
@@ -19,7 +24,16 @@ function generateRecoveryCode() {
 }
 
 export default function MePage() {
-  const { hydrated, currentUser, state, updateNickname, switchUser, isLive, reissueRecoveryCode } = useMock();
+  const {
+    hydrated,
+    currentUser,
+    state,
+    updateNickname,
+    updateAvatar,
+    switchUser,
+    isLive,
+    reissueRecoveryCode,
+  } = useMock();
   const { t, lang, setLang } = useI18n();
   const { showToast } = useToast();
 
@@ -28,10 +42,18 @@ export default function MePage() {
   const [reissueOpen, setReissueOpen] = useState(false);
   const [nickname, setNickname] = useState(currentUser.nickname);
   const [nickError, setNickError] = useState<string | null>(null);
+  const [avatarChoice, setAvatarChoice] = useState<AvatarKey>(
+    normalizeAvatarKey(currentUser.avatarKey),
+  );
+  const [savingAvatar, setSavingAvatar] = useState(false);
 
   React.useEffect(() => {
     setNickname(currentUser.nickname);
   }, [currentUser.id, currentUser.nickname]);
+
+  React.useEffect(() => {
+    setAvatarChoice(normalizeAvatarKey(currentUser.avatarKey));
+  }, [currentUser.id, currentUser.avatarKey]);
 
   if (!hydrated) {
     return <div className="pixel-panel p-8 text-center text-[#6B5A42]">···</div>;
@@ -80,6 +102,18 @@ export default function MePage() {
     else setNickError(t('lobby.nicknameError'));
   };
 
+  const saveAvatar = async () => {
+    if (savingAvatar) return;
+    setSavingAvatar(true);
+    try {
+      const res = await updateAvatar(avatarChoice);
+      if (res.ok) showToast(t('me.avatarSaved'));
+      else showToast(t('me.avatarError'));
+    } finally {
+      setSavingAvatar(false);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -93,7 +127,7 @@ export default function MePage() {
       <section className="pixel-panel p-4 sm:p-5">
         <div className="flex flex-wrap items-center gap-3">
           <div className="border-[3px] border-[#3A2C18] bg-[#FDF1D7] p-2">
-            <AntAvatar size={58} />
+            <UserAvatar avatarKey={currentUser.avatarKey} size={58} />
           </div>
           <div className="min-w-0 flex-1">
             <div className="font-pixel text-[11px] text-[#6B5A42]">{t('me.nickname')}</div>
@@ -142,6 +176,47 @@ export default function MePage() {
             </select>
           </div>
         )}
+      </section>
+
+      {/* D-107: 캐릭터 선택 (6종) */}
+      <section className="pixel-panel p-4 sm:p-5">
+        <div className="mb-1 font-display font-bold text-navy">🎭 {t('me.avatarTitle')}</div>
+        <p className="text-sm text-[#5A4A35]">{t('me.avatarDesc')}</p>
+        <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6" role="radiogroup" aria-label={t('me.avatarTitle')}>
+          {AVATAR_KEYS.map((key) => {
+            const selected = avatarChoice === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => setAvatarChoice(key)}
+                className={`flex min-h-[88px] flex-col items-center justify-center gap-1 border-[3px] px-1 py-2 transition-transform ${
+                  selected
+                    ? 'border-gold bg-[#FFF3C4] shadow-[0_0_0_3px_#1B243B] -translate-y-0.5'
+                    : 'border-[#3A2C18] bg-[#FFFDF5] shadow-[0_3px_0_0_#B99A5B] hover:-translate-y-0.5'
+                }`}
+              >
+                <UserAvatar avatarKey={key} size={44} />
+                <span className="font-pixel text-[10px] font-bold leading-tight text-navy">
+                  {t(`avatar.${key}`)}
+                </span>
+                {selected && (
+                  <span className="font-pixel text-[9px] text-[#8A6A1F]">✓</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          className="pixel-btn mt-3 w-full"
+          disabled={savingAvatar || avatarChoice === normalizeAvatarKey(currentUser.avatarKey)}
+          onClick={() => void saveAvatar()}
+        >
+          {savingAvatar ? '···' : `💾 ${t('common.save')}`}
+        </button>
       </section>
 
       {/* Language */}

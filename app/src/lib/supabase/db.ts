@@ -100,6 +100,8 @@ export interface UserRow {
   nickname: string;
   is_bot: boolean;
   bot_strategy: 'random' | 'momentum' | 'hold' | null;
+  /** D-107: 프로필 캐릭터 키 (마이그레이션 전 DB에는 없을 수 있다) */
+  avatar_key?: string | null;
 }
 
 export interface OrderRow {
@@ -202,13 +204,20 @@ export async function currentUserId(sb: SupabaseClient): Promise<string | null> 
 }
 
 export async function fetchProfile(sb: SupabaseClient, userId: string): Promise<UserRow | null> {
-  const { data, error } = await sb
+  // D-107: avatar_key 컬럼이 아직 없는 DB(마이그레이션 전)에서도 프로필을 읽도록 폴백
+  const withAvatar = await sb
+    .from('users')
+    .select('id,nickname,is_bot,bot_strategy,avatar_key')
+    .eq('id', userId)
+    .maybeSingle();
+  if (!withAvatar.error) return (withAvatar.data as UserRow | null) ?? null;
+  const legacy = await sb
     .from('users')
     .select('id,nickname,is_bot,bot_strategy')
     .eq('id', userId)
     .maybeSingle();
-  if (error || !data) return null;
-  return data as UserRow;
+  if (legacy.error || !legacy.data) return null;
+  return { ...(legacy.data as UserRow), avatar_key: null };
 }
 
 export async function createProfile(
@@ -349,11 +358,23 @@ export async function fetchLeagueMembers(sb: SupabaseClient): Promise<LeagueMemb
   return data as LeagueMemberRow[];
 }
 
-/** RLS: 나 + 같은 리그 참가자(사람·봇)의 닉네임만 보인다 */
+/** RLS: 나 + 같은 리그 참가자(사람·봇)의 닉네임·캐릭터만 보인다 */
 export async function fetchVisibleUsers(sb: SupabaseClient): Promise<UserRow[]> {
-  const { data, error } = await sb.from('users').select('id,nickname,is_bot,bot_strategy');
-  if (error || !data) return [];
-  return data as UserRow[];
+  const withAvatar = await sb.from('users').select('id,nickname,is_bot,bot_strategy,avatar_key');
+  if (!withAvatar.error && withAvatar.data) return withAvatar.data as UserRow[];
+  const legacy = await sb.from('users').select('id,nickname,is_bot,bot_strategy');
+  if (legacy.error || !legacy.data) return [];
+  return legacy.data as UserRow[];
+}
+
+export async function rpcSetMyAvatar(
+  sb: SupabaseClient,
+  avatarKey: string,
+): Promise<{ user: UserRow | null; error: DbErrorInfo | null }> {
+  // D-107: set_my_avatar(p_avatar_key text) returns users — auth.uid() 본인 행만 갱신
+  const { data, error } = await sb.rpc('set_my_avatar', { p_avatar_key: avatarKey });
+  if (error) return { user: null, error: parseDbError(error) };
+  return { user: (data ?? null) as UserRow | null, error: null };
 }
 
 /** RLS: 내 주문만 보인다(member_id in my_member_ids()) */

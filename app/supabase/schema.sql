@@ -22,7 +22,7 @@
 --   target_required, self_target, bad_target, not_nearby, same_target_limit,
 --   effect_exists, no_held_stock, bad_locked_stock,
 --   invalid_recovery_code, recovery_blocked, reason_required, not_closed,
---   stock_not_found, bad_card_probabilities, card_probability_sum, bad_range
+--   stock_not_found, bad_card_probabilities, card_probability_sum, bad_range, bad_avatar
 -- ============================================================================
 
 begin;
@@ -55,13 +55,15 @@ create table if not exists themes (
   sort_order smallint not null default 0
 );
 
--- 2) users: 사용자(사람·봇) 프로필. 닉네임 외 개인정보 컬럼 없음(S10)
+-- 2) users: 사용자(사람·봇) 프로필. 닉네임·캐릭터 외 개인정보 컬럼 없음(S10)
 create table if not exists users (
   id uuid primary key default gen_random_uuid(),
   auth_id uuid unique references auth.users(id) on delete set null,
   nickname text not null check (char_length(btrim(nickname)) between 2 and 12),
   is_bot boolean not null default false,
   bot_strategy text check (bot_strategy in ('random', 'momentum', 'hold')),
+  -- D-107: 선택 가능한 16비트 도트 캐릭터 6종 (기본 bull)
+  avatar_key text not null default 'bull' check (avatar_key in ('bull', 'bear', 'cat', 'dog', 'rabbit', 'frog')),
   created_at timestamptz not null default now(),
   recovery_code_hash bytea unique,
   recovery_code_issued_at timestamptz,
@@ -822,6 +824,31 @@ begin
      set last_seen_at = now()
    where d.auth_id = v_auth
      and d.last_seen_at < now() - interval '1 day';
+end $$;
+
+-- D-107: 내 프로필 캐릭터 저장 — auth.uid() 본인 행만 갱신
+create or replace function set_my_avatar(p_avatar_key text)
+returns users
+language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := current_user_id();
+  v_key text := btrim(coalesce(p_avatar_key, ''));
+  v_user users;
+begin
+  if v_uid is null then
+    raise exception using errcode = 'P0001', message = 'err.db.not_authenticated';
+  end if;
+  if v_key not in ('bull', 'bear', 'cat', 'dog', 'rabbit', 'frog') then
+    raise exception using errcode = 'P0001', message = 'err.db.bad_avatar';
+  end if;
+  update users u
+     set avatar_key = v_key
+   where u.id = v_uid
+  returning * into v_user;
+  if v_user.id is null then
+    raise exception using errcode = 'P0001', message = 'err.db.no_profile';
+  end if;
+  return v_user;
 end $$;
 
 -- ----------------------------------------------------------------------------
@@ -2923,6 +2950,9 @@ grant execute on function reissue_recovery_code() to authenticated, service_role
 
 revoke all on function touch_device() from public, anon;
 grant execute on function touch_device() to authenticated, service_role;
+
+revoke all on function set_my_avatar(text) from public, anon;
+grant execute on function set_my_avatar(text) to authenticated, service_role;
 
 revoke all on function create_league(text, uuid, bigint, date, date, text, smallint, smallint, smallint, boolean, smallint, date, smallint, smallint) from public, anon;
 grant execute on function create_league(text, uuid, bigint, date, date, text, smallint, smallint, smallint, boolean, smallint, date, smallint, smallint) to authenticated, service_role;
