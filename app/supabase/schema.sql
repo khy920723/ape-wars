@@ -20,7 +20,7 @@
 --   card_unavailable, card_not_found, card_not_picked, card_already_used, card_expired,
 --   card_not_usable, no_cards_enabled, no_cards, bad_slots, already_picked,
 --   target_required, self_target, bad_target, not_nearby, same_target_limit,
---   target_full, effect_exists, no_held_stock, bad_locked_stock,
+--   effect_exists, no_held_stock, bad_locked_stock,
 --   invalid_recovery_code, recovery_blocked, reason_required, not_closed,
 --   stock_not_found, bad_card_probabilities, card_probability_sum, bad_range
 -- ============================================================================
@@ -887,7 +887,7 @@ begin
   end if;
 
   if p_league_type = 'live' then
-    if p_start_date is null or p_end_date is null or p_start_date <= v_today or p_end_date < p_start_date then
+    if p_start_date is null or p_end_date is null or p_start_date < v_today or p_end_date < p_start_date then
       raise exception using errcode = 'P0001', message = 'err.db.bad_dates';
     end if;
     v_tm_days := null;
@@ -1013,7 +1013,7 @@ begin
   if v_l.league_type = 'live' then
     v_start := coalesce(p_start_date, v_l.start_date);
     v_end := coalesce(p_end_date, v_l.end_date);
-    if v_start is null or v_end is null or v_start <= v_today or v_end < v_start then
+    if v_start is null or v_end is null or v_start < v_today or v_end < v_start then
       raise exception using errcode = 'P0001', message = 'err.db.bad_dates';
     end if;
     v_tm_start := null;
@@ -1152,6 +1152,36 @@ begin
    where l.id = v_l.id
    returning * into v_l;
   return v_l;
+end $$;
+
+-- D-104: 방장 본인이 시작 전(scheduled) 방을 삭제한다. on delete cascade로 참가·주문·카드가 함께 지워진다.
+create or replace function delete_my_league(p_league_id uuid)
+returns boolean
+language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := current_user_id();
+  v_today date := (now() at time zone 'Asia/Seoul')::date;
+  v_l leagues;
+begin
+  if v_uid is null then
+    raise exception using errcode = 'P0001', message = 'err.db.not_authenticated';
+  end if;
+  select * into v_l from leagues l where l.id = p_league_id for update;
+  if v_l.id is null then
+    raise exception using errcode = 'P0001', message = 'err.db.league_not_found';
+  end if;
+  if v_l.owner_id <> v_uid then
+    raise exception using errcode = 'P0001', message = 'err.db.not_owner';
+  end if;
+  if v_l.closed_at is not null then
+    raise exception using errcode = 'P0001', message = 'err.db.league_closed';
+  end if;
+  if v_l.started_at is not null
+     or (v_l.league_type = 'live' and v_today >= v_l.start_date) then
+    raise exception using errcode = 'P0001', message = 'err.db.already_started';
+  end if;
+  delete from leagues l where l.id = v_l.id;
+  return true;
 end $$;
 
 create or replace function start_tm_league(p_league_id uuid)
@@ -1691,7 +1721,7 @@ begin
      order by d.slot;
 end $$;
 
--- 카드 사용 핵심(사람 use_card·봇 bot_cards 공용): 10단계 검사 → 방패 판정 → 효과 기록
+-- 카드 사용 핵심(사람 use_card·봇 bot_cards 공용): 9단계 검사 → 방패 판정 → 효과 기록(D-101 수신 상한 폐지)
 create or replace function use_card_core(
   p_actor_member_id uuid,
   p_draw_id uuid,
@@ -1709,7 +1739,6 @@ declare
   v_actor_pos integer;
   v_nearby uuid[];
   v_used_cnt integer;
-  v_rcv_cnt integer;
   v_shield_id uuid;
   v_has_peek boolean;
   v_held uuid[];
@@ -1789,15 +1818,7 @@ begin
     end if;
   end if;
 
-  -- 8) 대상이 오늘 받은 카드 3장 미만(방패에 막힌 것 포함)
-  select count(*) into v_rcv_cnt
-    from card_draws d
-   where d.target_member_id = v_target.id and d.draw_date = v_day and d.used_at is not null;
-  if v_rcv_cnt >= 3 then
-    raise exception using errcode = 'P0001', message = 'err.db.target_full';
-  end if;
-
-  -- 9~10) 같은 효과 중복 금지 + 종목 잠금 대상 종목 선택
+  -- 8~9) 같은 효과 중복 금지 + 종목 잠금 대상 종목 선택
   if v_code = 'peek' then
     if exists (
       select 1 from card_draws d
@@ -2858,6 +2879,9 @@ grant execute on function join_league(text) to authenticated, service_role;
 revoke all on function close_league(uuid) from public, anon;
 grant execute on function close_league(uuid) to authenticated, service_role;
 
+revoke all on function delete_my_league(uuid) from public, anon;
+grant execute on function delete_my_league(uuid) to authenticated, service_role;
+
 revoke all on function start_tm_league(uuid) from public, anon;
 grant execute on function start_tm_league(uuid) to authenticated, service_role;
 
@@ -2924,6 +2948,7 @@ grant execute on function use_card_core(uuid, uuid, uuid, uuid) to service_role;
 
 revoke all on function add_bots(uuid) from public, anon, authenticated;
 grant execute on function add_bots(uuid) to service_role;
+
 
 revoke all on function bot_cards(uuid) from public, anon, authenticated;
 grant execute on function bot_cards(uuid) to service_role;

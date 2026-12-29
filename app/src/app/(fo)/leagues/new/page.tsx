@@ -39,9 +39,10 @@ export default function NewLeaguePage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
-    const tomorrow = kstDatePlus(1);
-    setMinStart(tomorrow);
-    setStartDate(tomorrow);
+    // D-103: 일반 리그 시작일 = 오늘 허용(최소 시작일은 오늘)
+    const today = kstDatePlus(0);
+    setMinStart(today);
+    setStartDate(kstDatePlus(1));
     setEndDate(kstDatePlus(15));
   }, []);
 
@@ -55,12 +56,14 @@ export default function NewLeaguePage() {
     cashNum % 100000 === 0;
   const nameTrim = name.trim();
   const nameValid = nameTrim.length >= 2 && nameTrim.length <= 20;
+  const startValid =
+    /^\d{4}-\d{2}-\d{2}$/.test(startDate) && (!minStart || startDate >= minStart);
+  const endValid =
+    /^\d{4}-\d{2}-\d{2}$/.test(endDate) &&
+    /^\d{4}-\d{2}-\d{2}$/.test(startDate) &&
+    endDate >= startDate;
   const datesValid =
-    leagueType === 'live'
-      ? /^\d{4}-\d{2}-\d{2}$/.test(startDate) &&
-        /^\d{4}-\d{2}-\d{2}$/.test(endDate) &&
-        endDate >= startDate
-      : true;
+    leagueType === 'live' ? startValid && endValid : true;
   const tmDaysNum = Number(tmDays);
   const tmDaysValid = leagueType === 'live' || (tmDaysNum >= 5 && tmDaysNum <= 60 && Number.isInteger(tmDaysNum));
   const themeValid = themes.some((th) => th.id === themeId);
@@ -100,6 +103,8 @@ export default function NewLeaguePage() {
       else if (!themeValid) setSubmitError(t('new.themeError'));
       else if (!nameValid) setSubmitError(t('new.nameError'));
       else if (!cashValid) setSubmitError(t('new.cashError'));
+      else if (leagueType === 'live' && !startValid) setSubmitError(t('new.startDateError'));
+      else if (leagueType === 'live' && !endValid) setSubmitError(t('new.endDateError'));
       else if (!datesValid) setSubmitError(t('new.dateError'));
       else if (!tmDaysValid) setSubmitError(t('new.tmDaysError'));
       return;
@@ -286,6 +291,11 @@ export default function NewLeaguePage() {
                     min={minStart || undefined}
                     onChange={(e) => setStartDate(e.target.value)}
                   />
+                  {startDate.length > 0 && !startValid && (
+                    <div className="mt-1 text-xs font-bold text-up">
+                      {t('new.startDateError')}
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="mb-1 block font-bold text-navy" htmlFor="end-date">
@@ -299,12 +309,12 @@ export default function NewLeaguePage() {
                     min={startDate || undefined}
                     onChange={(e) => setEndDate(e.target.value)}
                   />
+                  {endDate.length > 0 && !endValid && (
+                    <div className="mt-1 text-xs font-bold text-up">
+                      {t('new.endDateError')}
+                    </div>
+                  )}
                 </div>
-                {!datesValid && (
-                  <div className="text-xs font-bold text-up sm:col-span-2">
-                    {t('new.dateError')}
-                  </div>
-                )}
               </div>
             ) : (
               <div className="space-y-3">

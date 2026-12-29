@@ -192,7 +192,9 @@ async function runSync() {
         skippedByBudget += 1;
         return;
       }
-      const items = await fetchStockNews(s.name, 5000);
+      // D-102: pubDate(KST)가 수집 기준일(newsDay)과 같은 뉴스만 상위 3개까지 채택한다.
+      // 당일 뉴스가 3건 미만이면 있는 만큼만 저장한다(오래된 뉴스로 채우지 않음).
+      const items = await fetchStockNews(s.name, 5000, newsDay);
       if (items.length === 0) {
         newsFailed += 1;
         return;

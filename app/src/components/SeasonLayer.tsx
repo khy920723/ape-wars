@@ -97,8 +97,10 @@ const TINTS: Record<SeasonKey, [string, string]> = {
 
 const SPRING_TONES = ['#FFC2D1', '#FFD7E2', '#FF9EB5', '#FFF1F5', '#FFB3C7'];
 const AUTUMN_TONES = ['#F59E0B', '#D97706', '#B45309', '#DC2626', '#FBBF24', '#EA580C'];
-const SUMMER_TONES = ['#5FE3FF', '#A7F3D0', '#E0FBFF', '#FFF3A3', '#7DD3FC'];
-const WINTER_TONES = ['#FFFFFF', '#E8F6FF', '#CFEFFF'];
+// 크림(#FDF6E3) 배경 위에서도 또렷하게 보이도록 진하고 선명한 블루/시안으로 올림(사용자 요청)
+const SUMMER_TONES = ['#1D74D4', '#0EA5E9', '#0369A1', '#0EA5E9', '#1D74D4'];
+const WINTER_TONES = ['#EBF5FF', '#8FC2F0', '#5B8EC9'];
+const WINTER_OUTLINE = '#5B8EC9';
 
 interface Leaf {
   x: number;
@@ -188,6 +190,35 @@ function drawBlock(
   if (s >= 5) ctx.fillRect(px + s - 2, py + s - 2, 1, 1);
   if (sparkle) {
     ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.fillRect(px + 1, py, 1, 1);
+  }
+}
+
+/** 겨울 눈송이: 딥 슬레이트(#5B8EC9) 테두리 + 아이스 블루/화이트 본체 */
+function drawSnowBlock(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  s: number,
+  color: string,
+  sparkle = false,
+) {
+  const px = Math.round(x - s / 2);
+  const py = Math.round(y - s / 2);
+  // 딥 슬레이트 테두리(한 픽셀 두껍게)
+  ctx.fillStyle = WINTER_OUTLINE;
+  ctx.fillRect(px - 1, py - 1, s + 2, s + 1);
+  ctx.fillRect(px, py + s - 1, s, 1);
+  ctx.fillRect(px, py - 1, s, 1);
+  // 본체(아이스 블루·화이트)
+  ctx.fillStyle = color;
+  ctx.fillRect(px, py, s, Math.max(1, s - 1));
+  if (s >= 3) {
+    ctx.fillStyle = '#EBF5FF';
+    ctx.fillRect(px + 1, py, Math.max(1, s - 2), 1);
+  }
+  if (sparkle) {
+    ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(px + 1, py, 1, 1);
   }
 }
@@ -781,10 +812,10 @@ export function SeasonLayer() {
           s.y += s.vy * dt;
         }
 
-        // 스파클(작은 물방울) 그리기
+        // 스파클(작은 물방울) 그리기 — 크림 배경 위에서도 선명한 블루/시안
         for (const s of sparks) {
           const a = Math.max(0, s.life / s.maxLife);
-          ctx.globalAlpha = a * 0.9;
+          ctx.globalAlpha = Math.min(1, a * 1.1);
           drawBlock(ctx, s.x, s.y, s.size, SUMMER_TONES[s.tone], true);
         }
         ctx.globalAlpha = 1;
@@ -792,10 +823,10 @@ export function SeasonLayer() {
         // 반딧불이 그리기 (은은한 글로우 + 반짝임)
         for (const f of flies) {
           const tw = 0.35 + 0.65 * Math.abs(Math.sin(t * 2.3 + f.phase));
-          ctx.globalAlpha = 0.16 * tw;
+          ctx.globalAlpha = 0.3 * tw;
           ctx.fillStyle = SUMMER_TONES[f.tone];
           ctx.fillRect(Math.round(f.x - f.size), Math.round(f.y - f.size), f.size * 2 + 1, f.size * 2 + 1);
-          ctx.globalAlpha = 0.55 + 0.45 * tw;
+          ctx.globalAlpha = 0.85 + 0.15 * tw;
           drawBlock(ctx, f.x, f.y, f.size, SUMMER_TONES[f.tone], tw > 0.8);
         }
         ctx.globalAlpha = 1;
@@ -911,16 +942,25 @@ export function SeasonLayer() {
         }
 
         // 눈 더미(높이 맵) 그리기 — 도트 계단 형태
+        // 크림 배경 위 시인성을 위해 아이스 블루 본체 + 딥 슬레이트 테두리/그림자(사용자 요청)
         for (let i = 0; i < cols; i++) {
           const qh = Math.floor(heights[i] / 3) * 3;
           if (qh <= 0) continue;
           const x = i * STEP;
-          ctx.fillStyle = '#E4F3FD';
+          ctx.fillStyle = '#8FC2F0';
           ctx.fillRect(x, g - qh, STEP, qh);
-          ctx.fillStyle = '#BFDDF2';
-          ctx.fillRect(x, g - Math.min(3, qh), STEP, Math.min(3, qh));
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(x, g - qh, STEP, 2);
+          // 윗면 하이라이트 (#EBF5FF)
+          ctx.fillStyle = '#EBF5FF';
+          ctx.fillRect(x, g - qh + 1, STEP, Math.min(2, Math.max(0, qh - 1)));
+          // 딥 슬레이트 테두리(윗선·아래 그림자·계단 좌우 가장자리)
+          ctx.fillStyle = WINTER_OUTLINE;
+          ctx.fillRect(x, g - qh, STEP, 1);
+          const bottomH = Math.min(3, qh);
+          ctx.fillRect(x, g - bottomH, STEP, bottomH);
+          const leftH = i > 0 ? Math.floor(heights[i - 1] / 3) * 3 : 0;
+          const rightH = i < cols - 1 ? Math.floor(heights[i + 1] / 3) * 3 : 0;
+          if (leftH < qh) ctx.fillRect(x, g - qh, 1, qh);
+          if (rightH < qh) ctx.fillRect(x + STEP - 1, g - qh, 1, qh);
         }
 
         // 눈송이 업데이트·그리기
@@ -936,8 +976,8 @@ export function SeasonLayer() {
               flakes.splice(i, 1);
               continue;
             }
-            ctx.globalAlpha = clamp(f.life / 1.1, 0, 1) * 0.92;
-            drawBlock(ctx, f.x, f.y, f.size, WINTER_TONES[f.tone], true);
+            ctx.globalAlpha = clamp(f.life / 1.1, 0, 1) * 0.95;
+            drawSnowBlock(ctx, f.x, f.y, f.size, WINTER_TONES[f.tone], true);
             ctx.globalAlpha = 1;
             continue;
           }
@@ -972,8 +1012,8 @@ export function SeasonLayer() {
           }
 
           const tw = 0.55 + 0.45 * Math.abs(Math.sin(t * 1.7 + f.phase));
-          ctx.globalAlpha = 0.55 + 0.4 * tw;
-          drawBlock(ctx, f.x, f.y, f.size, WINTER_TONES[f.tone], f.size >= 4);
+          ctx.globalAlpha = 0.85 + 0.15 * tw;
+          drawSnowBlock(ctx, f.x, f.y, f.size, WINTER_TONES[f.tone], f.size >= 4);
         }
         ctx.globalAlpha = 1;
 

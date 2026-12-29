@@ -382,7 +382,9 @@ export default function TradePage() {
               <div className="pixel-inset space-y-2 p-3 text-center">
                 <div className="text-sm font-bold text-navy">{disabledReason}</div>
                 <Link href={`/leagues/${leagueId}`} className="pixel-btn pixel-btn-sm">
-                  {t('trade.closedLink')}
+                  {league.status === 'scheduled'
+                    ? t('trade.backToLeague')
+                    : t('trade.closedLink')}
                 </Link>
               </div>
             ) : (

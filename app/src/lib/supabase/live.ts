@@ -6,6 +6,7 @@
  * DB 함수 이름·파라미터는 supabase/db.ts 에서 schema.sql 과 1:1로 맞춰 호출한다.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
   AdminLoginResult,
@@ -189,8 +190,6 @@ function mapCardError(code: string | null): SimpleError {
       return 'self_target';
     case 'err.db.same_target_limit':
       return 'target_limit';
-    case 'err.db.target_full':
-      return 'target_full';
     case 'err.db.effect_exists':
       return 'same_effect';
     case 'err.db.no_held_stock':
@@ -313,6 +312,7 @@ function buildHoldings(orders: Order[]): Member['holdings'] {
 /* ------------------------------------------------------------------ */
 
 export function useLiveBackend(enabled: boolean): MockContextValue | null {
+  const pathname = usePathname() || '';
   const [state, setState] = useState<MockState>(() => createEmptyLiveState());
   const stateRef = useRef<MockState>(state);
   const commit = useCallback((next: MockState) => {
@@ -737,8 +737,14 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
     };
   }, [enabled, loadFromDb]);
 
+  // QA 2회차: FO 페이지에서 /api/admin/session 401 콘솔 노이즈를 막기 위해
+  // 관리자 경로(/admin*)에서만 세션 확인을 호출한다(API의 401 응답은 그대로 유지).
   useEffect(() => {
     if (!enabled) {
+      setAdminReady(true);
+      return;
+    }
+    if (!pathname.startsWith('/admin')) {
       setAdminReady(true);
       return;
     }
@@ -759,7 +765,7 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
     return () => {
       cancelled = true;
     };
-  }, [enabled]);
+  }, [enabled, pathname]);
 
   /* ---------------- getters ---------------- */
   const currentUser = useMemo<User>(() => {
@@ -1363,7 +1369,27 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
   );
 
   const deleteLeague = useCallback(
-    async (leagueId: string, reasonRaw: string) => {
+    async (leagueId: string, reasonRaw?: string) => {
+      // D-104: 사유 미지정 호출은 방장 본인의 시작 전 방 삭제(delete_my_league RPC)
+      if (reasonRaw === undefined) {
+        try {
+          const sb = getSb();
+          const { error } = await db.rpcDeleteMyLeague(sb, leagueId);
+          if (error) {
+            const c = error.code;
+            if (c === 'err.db.not_owner') return { ok: false, error: 'not_owner' as SimpleError };
+            if (c === 'err.db.already_started') return { ok: false, error: 'not_scheduled' as SimpleError };
+            if (c === 'err.db.league_closed') return { ok: false, error: 'already_closed' as SimpleError };
+            if (c === 'err.db.league_not_found') return { ok: false, error: 'not_found' as SimpleError };
+            return { ok: false, error: 'not_configured' as SimpleError };
+          }
+          await loadFromDb({ catalog: false });
+          return { ok: true };
+        } catch {
+          return { ok: false, error: 'not_configured' as SimpleError };
+        }
+      }
+      // BO: 강제 중지된 방 삭제(사유 필수)
       const reason = reasonRaw.trim();
       if (!reason) return { ok: false, error: 'reason_required' as SimpleError };
       const res = await runAdminAction({ action: 'delete_league', leagueId, reason });
@@ -1373,7 +1399,7 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
       if (res.error === 'reason_required') return { ok: false, error: 'reason_required' as SimpleError };
       return { ok: false, error: 'not_configured' as SimpleError };
     },
-    [runAdminAction],
+    [runAdminAction, getSb, loadFromDb],
   );
 
   const saveCardTypes = useCallback(

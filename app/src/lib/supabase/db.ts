@@ -563,6 +563,16 @@ export async function rpcCloseLeague(
   return { league: (data ?? null) as LeagueRow | null, error: null };
 }
 
+export async function rpcDeleteMyLeague(
+  sb: SupabaseClient,
+  leagueId: string,
+): Promise<{ ok: boolean; error: DbErrorInfo | null }> {
+  // delete_my_league(p_league_id uuid) returns boolean — 방장 본인·시작 전 방만 삭제(D-104)
+  const { data, error } = await sb.rpc('delete_my_league', { p_league_id: leagueId });
+  if (error) return { ok: false, error: parseDbError(error) };
+  return { ok: data === true, error: null };
+}
+
 export async function rpcStartTmLeague(
   sb: SupabaseClient,
   leagueId: string,

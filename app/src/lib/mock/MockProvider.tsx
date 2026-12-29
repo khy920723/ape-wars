@@ -79,7 +79,6 @@ export type SimpleError =
   | 'shield_no_target'
   | 'self_target'
   | 'target_limit'
-  | 'target_full'
   | 'same_effect'
   | 'no_holding'
   | 'max_leagues'
@@ -225,7 +224,7 @@ export interface MockContextValue {
   toggleAllowLeagueCreation: () => Promise<void>;
   toggleStockSuspend: (stockId: string) => Promise<{ ok: boolean }>;
   forceCloseLeague: (leagueId: string, reason: string) => Promise<{ ok: boolean; error?: SimpleError }>;
-  deleteLeague: (leagueId: string, reason: string) => Promise<{ ok: boolean; error?: SimpleError }>;
+  deleteLeague: (leagueId: string, reason?: string) => Promise<{ ok: boolean; error?: SimpleError }>;
   saveCardTypes: (next: CardType[]) => Promise<{ ok: boolean; error?: SimpleError }>;
   resetMockData: () => void;
 }
@@ -967,13 +966,8 @@ export function MockProvider({ children }: { children: React.ReactNode }) {
       if (slot.cardCode !== 'peek' && sameTargetUsed >= league.sameTargetLimit) {
         return { ok: false, error: 'target_limit' };
       }
-      const received = todayEvents.filter(
-        (e) =>
-          (e.kind === 'applied' || e.kind === 'blocked') &&
-          e.targetUserId === targetUserId &&
-          e.cardCode !== 'shield',
-      ).length;
-      if (received >= 3) return { ok: false, error: 'target_full' };
+      // D-101: 받는 카드 하루 상한(기존 3장) 폐지 — 무제한 허용.
+      // 같은 상대 하루 제한·같은 효과 중복 차단은 아래에서 그대로 검사한다.
       const activeOnTarget = prev.effects.filter(
         (e) =>
           e.leagueId === leagueId &&
@@ -1332,12 +1326,37 @@ export function MockProvider({ children }: { children: React.ReactNode }) {
   );
 
   const deleteLeague = useCallback(
-    (leagueId: string, reasonRaw: string) => {
-      const reason = reasonRaw.trim();
-      if (!reason) return { ok: false, error: 'reason_required' as SimpleError };
+    (leagueId: string, reasonRaw?: string) => {
       const prev = stateRef.current;
       const league = prev.leagues.find((l) => l.id === leagueId);
       if (!league) return { ok: false, error: 'not_found' as SimpleError };
+      // D-104: 사유 미지정 호출은 방장 본인의 시작 전(scheduled) 방 삭제
+      if (reasonRaw === undefined) {
+        if (league.ownerId !== prev.currentUserId) {
+          return { ok: false, error: 'not_owner' as SimpleError };
+        }
+        if (league.closedAt) {
+          return { ok: false, error: 'already_closed' as SimpleError };
+        }
+        if (league.status !== 'scheduled') {
+          return { ok: false, error: 'not_scheduled' as SimpleError };
+        }
+        const seq = prev.seq + 1;
+        commit({
+          ...prev,
+          seq,
+          leagues: prev.leagues.filter((l) => l.id !== leagueId),
+          members: prev.members.filter((m) => m.leagueId !== leagueId),
+          orders: prev.orders.filter((o) => o.leagueId !== leagueId),
+          cardStates: prev.cardStates.filter((c) => c.leagueId !== leagueId),
+          effects: prev.effects.filter((e) => e.leagueId !== leagueId),
+          events: prev.events.filter((e) => e.leagueId !== leagueId),
+          deletedLeagueIds: [...prev.deletedLeagueIds, leagueId],
+        });
+        return { ok: true };
+      }
+      const reason = reasonRaw.trim();
+      if (!reason) return { ok: false, error: 'reason_required' as SimpleError };
       if (!league.forceClosed) return { ok: false, error: 'not_forced' as SimpleError };
       const actor = adminSession?.actor || 'admin';
       const seq = prev.seq + 1;

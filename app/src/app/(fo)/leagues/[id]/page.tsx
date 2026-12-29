@@ -106,13 +106,6 @@ export default function LeagueDetailPage() {
             e.targetUserId === targetUserId,
         ).length;
       },
-      receivedCount: (targetUserId: string) =>
-        todayEvents.filter(
-          (e) =>
-            (e.kind === 'applied' || e.kind === 'blocked') &&
-            e.targetUserId === targetUserId &&
-            e.cardCode !== 'shield',
-        ).length,
     };
   }, [state.events, leagueId, currentUser.id, todayCardDay]);
 
@@ -817,8 +810,6 @@ export default function LeagueDetailPage() {
                 let disableReason: string | null = null;
                 if (code !== 'peek' && cardHandlers.sameTargetUsed(row.user.id, code) >= league.sameTargetLimit) {
                   disableReason = t('league.targetLimit', { limit: league.sameTargetLimit });
-                } else if (cardHandlers.receivedCount(row.user.id) >= 3) {
-                  disableReason = t('league.targetFull');
                 } else if (isLive) {
                   // 실연동: 상대 보유 종목·걸린 효과는 비공개다. 최종 판정은 use_card RPC가 한다.
                   disableReason = null;
