@@ -27,8 +27,8 @@ updated: 2026-12-30
 - `assets/` — 시안·데이터·다국어 리소스
   - `mockups/` — 시안 12장(`05`·`06` D-081 확정, `08`~`12` 봇 참가 UI 시안)
   - `data/` — KOSPI 마스터·KRICS 24테마·종목 시드 CSV
-  - `i18n/` — 5개 국어(`ko/en/zh/ja/es.json`) 사전 사본(426키, 앱 441키 중 15키 미복사)
-- `app/` — Next.js(App Router·TypeScript) 구현 코드: `src/`(FO·BO·API·컴포넌트·i18n), `supabase/schema.sql`·`migrations/`(D-101~D-107 6개)
+  - `i18n/` — 5개 국어(`ko/en/zh/ja/es.json`) 사전 사본(456키, 앱 사전과 동기화 — 2026-12-30)
+- `app/` — Next.js(App Router·TypeScript) 구현 코드: `src/`(FO·BO·API·컴포넌트·i18n), `supabase/schema.sql`·`migrations/`(D-101~D-107 6개). 2026-12-30 마무리 배치로 크론 6단계(봇 합류·봇 매매·시세·뉴스·일별 지표·만료 정리)·결과 공유 카드 API(`/api/share/[leagueId]`)·타임머신 `history` 라우트를 연결했다(`03` §31)
 
 ## 확정 기술 · 핵심 기준 (`2026-12-30`, `D-054 ~ D-107`)
 
