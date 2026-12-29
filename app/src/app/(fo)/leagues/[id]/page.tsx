@@ -498,16 +498,18 @@ export default function LeagueDetailPage() {
                 {pickedCount < league.cardsPerDay && (
                   <span className="font-pixel text-[11px] text-[#6B5A42]">{t('league.pickHint')}</span>
                 )}
-                <button
-                  type="button"
-                  className="pixel-btn pixel-btn-cream pixel-btn-sm"
-                  onClick={() => {
-                    resetCards(leagueId);
-                    showToast(t('league.dealAgainToast'));
-                  }}
-                >
-                  ↻ {t('league.dealAgain')}
-                </button>
+                {pickedCount === 0 && (
+                  <button
+                    type="button"
+                    className="pixel-btn pixel-btn-cream pixel-btn-sm"
+                    onClick={() => {
+                      resetCards(leagueId);
+                      showToast(t('league.dealAgainToast'));
+                    }}
+                  >
+                    ↻ {t('league.dealAgain')}
+                  </button>
+                )}
               </div>
 
               {/* Probability disclosure */}

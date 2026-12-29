@@ -1053,6 +1053,10 @@ export function MockProvider({ children }: { children: React.ReactNode }) {
       if (!league) return;
       const actorId = prev.currentUserId;
       const actorMid = memberIdOf(leagueId, actorId);
+      const existing = prev.cardStates.find(
+        (c) => c.leagueId === leagueId && c.memberId === actorMid && c.cardDay === MOCK_CARD_DAY,
+      );
+      if (existing && existing.slots.some((s) => s.picked)) return;
       const seq = prev.seq + 1;
       const cs: CardState = {
         leagueId,
