@@ -7,6 +7,7 @@ import { useMock } from '@/lib/mock/MockProvider';
 import { useI18n, LANGS } from '@/lib/i18n/I18nProvider';
 import { useAudio } from '@/lib/audio/AudioProvider';
 import { useToast } from '@/components/ui';
+import { useHowToPlay } from '@/components/HowToPlayModal';
 import { PackageAntLogo, SpeakerIcon } from '@/components/PixelSprite';
 import { BASE_DATE, type Lang } from '@/lib/mock/data';
 
@@ -16,6 +17,7 @@ export function Header() {
   const { t, lang, setLang } = useI18n();
   const { muted, toggleMuted } = useAudio();
   const { showToast } = useToast();
+  const { openHowTo } = useHowToPlay();
 
   const leagueMatch = pathname.match(/^\/leagues\/([^/]+)(?:\/(.*))?$/);
   const leagueId = leagueMatch?.[1];
@@ -144,6 +146,18 @@ export function Header() {
               </option>
             ))}
           </select>
+
+          <button
+            type="button"
+            onClick={openHowTo}
+            aria-label={t('howto.open')}
+            title={t('howto.open')}
+            className="pixel-btn pixel-btn-navy pixel-btn-sm min-h-[44px] min-w-[44px] border-[#3A2C18] px-2"
+          >
+            <span aria-hidden="true" className="font-display text-lg font-bold leading-none text-gold">
+              ?
+            </span>
+          </button>
 
           <button
             type="button"
