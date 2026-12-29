@@ -109,6 +109,10 @@ export default function LeagueDetailPage() {
   const theme = league ? getTheme(league.themeId) : undefined;
   const members = league ? getMembers(league.id) : [];
   const cardState = getCardState(leagueId);
+  const tmToday =
+    league?.leagueType === 'time_machine' && league.status === 'active'
+      ? cardState?.cardDay ?? Object.values(state.tmPriceMap?.[leagueId] ?? {})[0]?.baseDate ?? null
+      : null;
   const myEffects = getActiveEffects(leagueId);
 
   const todayCardDay = cardState?.cardDay ?? MOCK_CARD_DAY;
@@ -426,9 +430,9 @@ export default function LeagueDetailPage() {
                 ✎ {t('league.edited', { date: formatDateTimeShort(league.editedAt) })}
               </div>
             )}
-            {league.leagueType === 'time_machine' && league.status === 'active' && cardState?.cardDay && (
+            {league.leagueType === 'time_machine' && league.status === 'active' && tmToday && (
               <div className="mt-2 inline-flex border-2 border-[#3A2C18] bg-[#EBF5FF] px-2 py-1 font-pixel text-[11px] font-bold text-[#0369A1]">
-                🗓 {t('league.tmToday', { date: cardState.cardDay })}
+                🗓 {t('league.tmToday', { date: tmToday })}
               </div>
             )}
             {league.status === 'scheduled' && (

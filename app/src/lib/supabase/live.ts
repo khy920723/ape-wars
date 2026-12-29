@@ -727,8 +727,9 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
         }
       }
 
-      // 내 방패 효과(카드 뽑기 상태에서 유도)는 보존
-      const prevShields = prev.effects.filter((e) => {
+      // 내 방패 효과·카드 배분 상태는 이 적재가 도는 동안 바뀌었을 수 있으므로 최신 stateRef에서 보존
+      const latest = stateRef.current;
+      const prevShields = latest.effects.filter((e) => {
         if (e.cardCode !== 'shield') return false;
         const m = memberById.get(e.targetMemberId);
         return !!m && m.user_id === currentUserId;
@@ -745,12 +746,12 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
         leagues,
         members,
         orders,
-        cardStates: prev.cardStates.filter((c) => leagueRawById.has(c.leagueId)),
+        cardStates: latest.cardStates.filter((c) => leagueRawById.has(c.leagueId)),
         cardTypes,
         effects: [...effects, ...prevShields],
         events,
         deletedLeagueIds: Array.from(
-          new Set([...prev.deletedLeagueIds, ...getRememberedDeletedLeagues()]),
+          new Set([...latest.deletedLeagueIds, ...getRememberedDeletedLeagues()]),
         ),
         tmPriceMap,
         admin: {
