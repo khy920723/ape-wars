@@ -136,7 +136,8 @@ export const STATUS_CSS = `
     radial-gradient(rgba(58, 44, 24, 0.06) 1px, transparent 1px);
   background-size: 16px 16px, 16px 16px;
   background-position: 0 0, 8px 8px;
-  font-family: 'Galmuri14', 'Galmuri11', 'DungGeunMo', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+  font-family: 'Galmuri11', 'Galmuri14', 'DungGeunMo', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+  font-weight: 700;
 }
 .aw-status-wrap *, .aw-overlay * { box-sizing: border-box; }
 .aw-status-wrap-embedded {
@@ -172,7 +173,7 @@ export const STATUS_CSS = `
 }
 .aw-status-title {
   margin: 4px 0 8px;
-  font-family: 'Galmuri14', 'Galmuri11', monospace;
+  font-family: 'Galmuri11', 'Galmuri14', monospace;
   font-size: 19px;
   line-height: 1.35;
   font-weight: 700;

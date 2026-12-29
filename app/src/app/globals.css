@@ -21,7 +21,7 @@
 @font-face {
   font-family: 'Galmuri14';
   src: url('/fonts/Galmuri14.woff2') format('woff2');
-  font-weight: 400 700;
+  font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
@@ -39,8 +39,11 @@
 }
 
 html {
-  font-family: 'Galmuri14', 'Galmuri11', 'DungGeunMo', 'Apple SD Gothic Neo', 'Noto Sans KR',
+  /* 전 페이지 기본 글꼴을 실제 700 볼드 면(Galmuri11-Bold)이 있는 Galmuri11로 통일하고
+     기본 두께를 700으로 올린다. Galmuri14는 볼드 면이 없어 700 지정이 400으로 보였다. */
+  font-family: 'Galmuri11', 'Galmuri14', 'DungGeunMo', 'Apple SD Gothic Neo', 'Noto Sans KR',
     sans-serif;
+  font-weight: 700;
   color: #2a2318;
   background-color: #fdf6e3;
   -webkit-font-smoothing: none;
@@ -82,7 +85,8 @@ textarea:focus-visible {
     font-family: 'Galmuri11', 'Galmuri14', monospace;
   }
   .font-display {
-    font-family: 'Galmuri14', 'Galmuri11', monospace;
+    font-family: 'Galmuri11', 'Galmuri14', monospace;
+    font-weight: 700;
   }
 
   .pixel-panel {
@@ -822,6 +826,15 @@ textarea:focus-visible {
   .card-flip {
     transition-duration: 1ms !important;
   }
+}
+
+/* ============================================================
+   전 페이지 텍스트 두께·시인성 개선 (사용자 요청)
+   - 전 텍스트 기본 700(Galmuri11-Bold 실제 볼드 면)
+   - Tailwind `font-normal` 유틸리티로 다시 얇아지는 보조 문구도 700 유지
+   ============================================================ */
+.font-normal {
+  font-weight: 700;
 }
 
 /* ============================================================

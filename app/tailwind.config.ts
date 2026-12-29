@@ -17,11 +17,11 @@ const config: Config = {
         up: '#E53935',
         down: '#1E88E5',
         shadow: '#3A2C18',
-        muted: '#7A6A52',
+        muted: '#5A4A35',
       },
       fontFamily: {
         pixel: ['Galmuri11', 'Galmuri14', 'DungGeunMo', 'monospace'],
-        display: ['Galmuri14', 'Galmuri11', 'monospace'],
+        display: ['Galmuri11', 'Galmuri14', 'monospace'],
       },
       boxShadow: {
         pixel: '0 4px 0 0 #7A5A18',
