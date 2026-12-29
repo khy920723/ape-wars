@@ -3,7 +3,7 @@
  * RLS가 켜진 상태에서 읽기와 DB 함수(RPC)만 사용한다. service_role 키는 여기 들어오지 않는다.
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { isSupabaseConfigured } from './config';
+import { getSupabaseAnonKey, getSupabaseUrl, isSupabaseConfigured } from './config';
 
 let browserClient: SupabaseClient | null = null;
 
@@ -18,8 +18,8 @@ export function getSupabaseBrowserClient(): SupabaseClient {
   }
   if (!browserClient) {
     browserClient = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL as string,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY as string,
+      getSupabaseUrl() as string,
+      getSupabaseAnonKey() as string,
       {
         auth: {
           persistSession: true,

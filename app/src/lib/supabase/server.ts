@@ -4,9 +4,10 @@
  * SUPABASE_SERVICE_ROLE_KEY 는 NEXT_PUBLIC_ 접두사를 붙이지 않으며 번들에 노출되지 않는다.
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { getSupabaseAnonKey, getSupabaseUrl } from './config';
 
 export function isServerSupabaseConfigured(): boolean {
-  return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+  return Boolean(getSupabaseUrl() && process.env.SUPABASE_SERVICE_ROLE_KEY);
 }
 
 let serviceClient: SupabaseClient | null = null;
@@ -20,7 +21,7 @@ export function getSupabaseServiceClient(): SupabaseClient {
   }
   if (!serviceClient) {
     serviceClient = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL as string,
+      getSupabaseUrl() as string,
       process.env.SUPABASE_SERVICE_ROLE_KEY as string,
       {
         auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -37,8 +38,8 @@ export function getSupabaseServiceClient(): SupabaseClient {
  */
 export async function getUserIdFromAccessToken(accessToken: string): Promise<string | null> {
   if (!accessToken || typeof window !== 'undefined') return null;
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const url = getSupabaseUrl();
+  const anon = getSupabaseAnonKey();
   if (!url || !anon) return null;
   const client = createClient(url, anon, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },

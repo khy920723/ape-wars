@@ -9,3 +9,36 @@ export function isSupabaseConfigured(): boolean {
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   return Boolean(url && anonKey && String(url).startsWith('http'));
 }
+
+/**
+ * 프로젝트 URL만 남긴다. 대시보드의 REST/RESTful 엔드포인트(.../rest/v1/)나
+ * 끝 슬래시가 붙어 들어와도 supabase-js가 /rest/v1/rest/v1/... 로 요청하지 않게 한다.
+ * (PGRST125 "Invalid path specified in request URL" 방지)
+ */
+export function normalizeSupabaseUrl(raw: string): string {
+  const trimmed = raw.trim();
+  try {
+    const u = new URL(trimmed);
+    let path = u.pathname.replace(/\/+$/, '');
+    for (;;) {
+      const next = path.replace(/\/(rest|auth|storage|realtime|functions)\/v1$/i, '');
+      if (next === path) break;
+      path = next.replace(/\/+$/, '');
+    }
+    return `${u.origin}${path}`;
+  } catch {
+    return trimmed.replace(/\/+$/, '');
+  }
+}
+
+export function getSupabaseUrl(): string | null {
+  const raw = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!raw) return null;
+  const normalized = normalizeSupabaseUrl(raw);
+  return normalized || null;
+}
+
+export function getSupabaseAnonKey(): string | null {
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  return key && key.trim() ? key.trim() : null;
+}
