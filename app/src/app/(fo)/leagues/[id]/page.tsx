@@ -119,6 +119,8 @@ export default function LeagueDetailPage() {
   } | null>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
   const lastSeqRef = useRef<number | null>(null);
+  // D-108 보완: 타임머신 1/3 정산 요청을 (리그, 카드 하루)마다 한 번만 보내기 위한 키
+  const tmSettledRef = useRef<string | null>(null);
   // D-111: 결과 공유 카드(마감 리그) — 미리보기·공유·이미지 저장
   const [shareOpen, setShareOpen] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
@@ -178,9 +180,9 @@ export default function LeagueDetailPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, isLive, leagueId, league?.leagueType, league?.status, league?.closedAt, advanceTm]);
 
-  // D-108: 마감 카운트다운·준비 상태를 시간 흐름에 맞춰 갱신
+  // D-108: 마감 카운트다운·준비 상태를 시간 흐름에 맞춰 갱신(타임머신 1/3 정산을 빨리 감지하려고 5초)
   useEffect(() => {
-    const timer = window.setInterval(() => setNowTick(Date.now()), 20000);
+    const timer = window.setInterval(() => setNowTick(Date.now()), 5000);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -209,6 +211,39 @@ export default function LeagueDetailPage() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, isLive, leagueId, league?.leagueType, league?.status, tmReadyStatus, advanceTm]);
+
+  // D-108 보완: 타임머신 가상일 1/3 마감이 지나면 서버에 일괄 정산을 요청하고 상태를 다시 읽는다
+  useEffect(() => {
+    if (!hydrated || !isLive || !league) return undefined;
+    if (league.leagueType !== 'time_machine' || league.status !== 'active') return undefined;
+    const cardDay = getCardState(leagueId)?.cardDay ?? null;
+    const deadline = cardDeadlineMs(league, cardDay);
+    if (deadline == null || nowTick < deadline) return undefined;
+    const key = `${leagueId}:${cardDay ?? ''}`;
+    if (tmSettledRef.current === key) return undefined;
+    tmSettledRef.current = key;
+    let cancelled = false;
+    (async () => {
+      try {
+        const { getSupabaseBrowserClient } = await import('@/lib/supabase/client');
+        const sb = getSupabaseBrowserClient();
+        const { data } = await sb.auth.getSession();
+        const token = data.session?.access_token ?? null;
+        if (!token) return;
+        const res = await fetch(`/api/leagues/${encodeURIComponent(leagueId)}/settle-tm`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok && !cancelled) await advanceTm(leagueId);
+      } catch {
+        tmSettledRef.current = null;
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, isLive, leagueId, league?.leagueType, league?.status, nowTick, getCardState, advanceTm]);
 
   const ranking = useMemo(() => getRanking(leagueId), [getRanking, leagueId, state.members, state.orders, state.stocks, state.currentUserId]);  const me = ranking.find((r) => r.isMe);
   const theme = league ? getTheme(league.themeId) : undefined;
