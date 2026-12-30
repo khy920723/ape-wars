@@ -107,6 +107,12 @@ async function runManualDate(date: string): Promise<SyncResult> {
       parts.push(`${date}: 이미 적재된 기준일이에요(중복 적재 안 함, ${existing}건)`);
       priceStep.skipped = 'skipped_duplicate';
       priceStep.existingRows = existing ?? 0;
+      // 이미 쌓인 종가로 현재가(base_date)만 뒤처져 있으면 맞춰 준다(중복 행은 만들지 않음)
+      const { data: healed, error: healErr } = await sb.rpc('apply_daily_stock_prices', {
+        p_bas_dt: date,
+      });
+      if (healErr) throw new Error(healErr.message);
+      priceStep.stocksUpdated = Number(healed ?? 0);
     } else {
       if (!apiKey) throw new Error('DATA_GO_KR_API_KEY(또는 DATA_GO_API_KEY) 미설정');
       const result = await fetchKospiPricesForDate(apiKey, date);
@@ -156,40 +162,12 @@ async function runManualDate(date: string): Promise<SyncResult> {
           if (error) throw new Error(`stock_prices upsert: ${error.message}`);
         }
 
-        // 지정 날짜가 지금 stocks.base_date보다 최신일 때만 현재가를 옮긴다(과거 날짜 재수집이 현재가를 되돌리지 않게)
-        const latestBase = stocks.reduce<string | null>(
-          (acc, s) => (s.base_date && (!acc || s.base_date > acc) ? s.base_date : acc),
-          null,
-        );
-        if (!latestBase || date >= latestBase) {
-          const nowIso = new Date().toISOString();
-          const stockUpdates = matched.map((x) => {
-            const prevDayClose =
-              x.stock.base_date && x.stock.base_date < date ? Number(x.stock.price) : null;
-            const vsRaw = Number(String(x.it.vs ?? '').replace(/,/g, ''));
-            const prevFromVs =
-              Number.isFinite(vsRaw) && x.close - vsRaw > 0 ? x.close - vsRaw : null;
-            const prevPrice = prevDayClose ?? prevFromVs ?? Number(x.stock.prev_price) ?? x.close;
-            return {
-              id: x.stock.id,
-              code: x.stock.code,
-              price: x.close,
-              prev_price: prevPrice > 0 ? prevPrice : x.close,
-              base_date: date,
-              is_suspended: x.stock.is_suspended,
-              updated_at: nowIso,
-            };
-          });
-          for (let i = 0; i < stockUpdates.length; i += 200) {
-            const chunk = stockUpdates.slice(i, i + 200);
-            const { error } = await sb.from('stocks').upsert(chunk, { onConflict: 'id' });
-            if (error) throw new Error(`stocks upsert: ${error.message}`);
-          }
-          priceStep.stocksUpdated = stockUpdates.length;
-        } else {
-          priceStep.stocksUpdated = 0;
-          priceStep.note = '현재가(base_date)가 더 최신이라 stocks는 갱신하지 않음';
-        }
+        // 현재가(stocks)는 그 기준일이 지금보다 최신일 때만 SQL 함수로 옮긴다(과거 날짜 재수집이 현재가를 되돌리지 않게)
+        const { data: updated, error: stockErr2 } = await sb.rpc('apply_daily_stock_prices', {
+          p_bas_dt: date,
+        });
+        if (stockErr2) throw new Error(stockErr2.message);
+        priceStep.stocksUpdated = Number(updated ?? 0);
 
         rowCount = matched.length;
         status = 'success';
@@ -497,28 +475,10 @@ async function runDaily(): Promise<SyncResult> {
         if (error) throw new Error(`stock_prices upsert: ${error.message}`);
       }
 
-      const nowIso = new Date().toISOString();
-      const stockUpdates = matched.map((x) => {
-        const prevDayClose =
-          x.stock.base_date && x.stock.base_date < iso ? Number(x.stock.price) : null;
-        const vsRaw = Number(String(x.it.vs ?? '').replace(/,/g, ''));
-        const prevFromVs = Number.isFinite(vsRaw) && x.close - vsRaw > 0 ? x.close - vsRaw : null;
-        const prevPrice = prevDayClose ?? prevFromVs ?? Number(x.stock.prev_price) ?? x.close;
-        return {
-          id: x.stock.id,
-          code: x.stock.code,
-          price: x.close,
-          prev_price: prevPrice > 0 ? prevPrice : x.close,
-          base_date: iso,
-          is_suspended: x.stock.is_suspended,
-          updated_at: nowIso,
-        };
+      const { data: updated, error: stockErr2 } = await sb.rpc('apply_daily_stock_prices', {
+        p_bas_dt: iso,
       });
-      for (let i = 0; i < stockUpdates.length; i += 200) {
-        const chunk = stockUpdates.slice(i, i + 200);
-        const { error } = await sb.from('stocks').upsert(chunk, { onConflict: 'id' });
-        if (error) throw new Error(`stocks upsert: ${error.message}`);
-      }
+      if (stockErr2) throw new Error(stockErr2.message);
 
       rowCount = matched.length;
       status = 'success';
