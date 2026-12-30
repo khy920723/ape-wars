@@ -14,7 +14,7 @@
 
 - **정적/앱 호스팅 & CDN:** GitHub `main` 푸시 시 Next.js를 자동 빌드·배포하고, 전 세계 CDN으로 HTML/JS 번들을 빠르게 내려줍니다. HTTPS 인증서와 도메인(`ape-wars.vercel.app`) 연결도 자동으로 처리합니다.
 - **Serverless API 라우트:** 상시 서버 없이 요청이 올 때만 `/api/admin/*`, `/api/share/*`, `/api/leagues/[id]/history`를 실행합니다. 브라우저에 노출하면 안 되는 비밀 키 작업만 여기서 맡습니다.
-- **Cron Scheduler:** `vercel.json`(`0 5 * * *` UTC) 설정에 맞춰 매일 `14:00 KST`에 `/api/cron/sync-prices`를 자동 호출합니다. 별도 배치 서버나 리눅스 crontab 없이 스케줄을 유지합니다.
+- **Cron Scheduler:** `vercel.json`의 두 크론(`0 5 * * *` UTC = `14:00 KST` 시세·뉴스·자동 마감 배치, `0 7 * * *` UTC = `16:00 KST` 카드 일괄 정산)을 자동 호출합니다. 별도 배치 서버나 리눅스 crontab 없이 스케줄을 유지합니다.
 - **환경 변수 금고:** `ADMIN_PASSWORD`, `CRON_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, 공공데이터 키를 서버 전용으로 보관합니다. 클라이언트 JS 번들에는 섞이지 않게 분리합니다.
 
 ### 2. Supabase 고유 기능
@@ -92,3 +92,11 @@
 ## 협업 도구
 
 - 기획 정리 · 문서 동기화 · 시안/BGM 제작 · GitHub 업로드는 **Pickle Cloud AI Agent**와 함께 진행했습니다.
+
+## 최근 확정 기능 (D-108~D-111, 2026-12-30)
+
+- **카드 턴제 마감·일괄 정산(D-108):** 방패·엿보기는 즉시, 공격 카드 4종은 사용 시 예약만 하고 카드 하루 마감 뒤 정산합니다. 일반 리그는 16:00 시작 → 익일 15:00 선택·사용 마감 → 16:00 정산, 타임머신은 가상일의 1/3 선택·사용 + 2/3 효과·매매입니다.
+- **타임머신 Ready(D-108):** 봇을 뺀 사람 참가자 모두가 매매까지 마치고 `준비 완료`를 누르면 다음 가상일로 바로 넘어갑니다(4초 가벼운 폴링).
+- **지정 날짜 배치(D-109):** `/api/cron/sync-prices?date=YYYY-MM-DD`와 BO 종목 화면의 기준일 실행 버튼. 이미 적재된 날짜는 중복 적재 없이 `skipped_duplicate`로 건너뜁니다.
+- **기간 만료 리그 자동 마감(D-110):** 배치가 `closed_at`·`closed_reason='auto'`·참가자 `final_return`을 확정 저장합니다.
+- **결과 공유 카드 버튼(D-111):** 마감 리그 상세에서 1080×1920 PNG 미리보기·공유·이미지 저장.

@@ -1,6 +1,6 @@
 ---
 name: 개미대전 (Ape Wars)
-status: 구현·배포 완료 (FO·BO·API·Supabase·실서버 QA 2026-12-30)
+status: 구현·배포 완료 (FO·BO·API·Supabase·실서버 QA 2026-12-30, D-108~D-111 반영)
 updated: 2026-12-30
 ---
 
@@ -17,7 +17,7 @@ updated: 2026-12-30
   - `03_기술설계.md` — Next.js·Supabase·Vercel·API·DB·RLS·SQL·보안·디자인·다국어·§18 최종 확정 요약
   - `04_카드대결명세.md` — 카드 규칙, 30명(구 가정)/6명 2,000판 모의 플레이 점검
   - `05_봇참가자명세.md` — 봇 성향·매매·카드·데이터 모델 (모든 결정 확정)
-  - `06_의사결정기록.md` — `D-001 ~ D-107` 의사결정 로그(확정 97·대체됨 10, 열린 질문 0건)
+  - `06_의사결정기록.md` — `D-001 ~ D-111` 의사결정 로그(확정 101·대체됨 10, 열린 질문 0건)
   - `07_테이블정의서.md` — `03_기술설계.md` 기준 테이블 22개·뷰 2개의 컬럼·타입·키/제약·RLS·DB 함수(RPC) 정의
   - `08_데이터정의서.md` — 용어·코드/상태값·단위·계산식·외부 데이터 매핑·개인정보/보관 주기·5개 국어(i18n) 범위
   - `09_공통코드정의서.md` — 공통코드 14그룹·69코드
@@ -27,12 +27,12 @@ updated: 2026-12-30
 - `assets/` — 시안·데이터·다국어 리소스
   - `mockups/` — 시안 12장(`05`·`06` D-081 확정, `08`~`12` 봇 참가 UI 시안)
   - `data/` — KOSPI 마스터·KRICS 24테마·종목 시드 CSV
-  - `i18n/` — 5개 국어(`ko/en/zh/ja/es.json`) 사전 사본(456키, 앱 사전과 동기화 — 2026-12-30)
-- `app/` — Next.js(App Router·TypeScript) 구현 코드: `src/`(FO·BO·API·컴포넌트·i18n), `supabase/schema.sql`·`migrations/`(D-101~D-107 6개). 2026-12-30 마무리 배치로 크론 6단계(봇 합류·봇 매매·시세·뉴스·일별 지표·만료 정리)·결과 공유 카드 API(`/api/share/[leagueId]`)·타임머신 `history` 라우트를 연결했다(`03` §31)
+  - `i18n/` — 5개 국어(`ko/en/zh/ja/es.json`) 사전 사본(469키, 앱 사전과 동기화 — 2026-12-30)
+- `app/` — Next.js(App Router·TypeScript) 구현 코드: `src/`(FO·BO·API·컴포넌트·i18n), `supabase/schema.sql`·`migrations/`(D-101~D-110 10개). 2026-12-30 마무리 배치로 크론 6단계(봇 합류·봇 매매·시세·뉴스·일별 지표·만료 정리)·결과 공유 카드 API(`/api/share/[leagueId]`)·타임머신 `history` 라우트를 연결했다(`03` §31)
 
 ## 확정 기술 · 핵심 기준 (`2026-12-30`, `D-054 ~ D-107`)
 
-- **스택:** Next.js(App Router·TypeScript) + Supabase(PostgreSQL·익명 로그인·RLS, 서울 `ap-northeast-2`) + Vercel Hobby(`icn1`, 하루 1회 `14:00 KST` 배치)
+- **스택:** Next.js(App Router·TypeScript) + Supabase(PostgreSQL·익명 로그인·RLS, 서울 `ap-northeast-2`) + Vercel Hobby(`icn1`, 크론 2개: `14:00 KST` 시세·뉴스·자동 마감 배치 + `16:00 KST` 카드 일괄 정산)
 - **외부 데이터:** 금융위원회_주식시세정보 `V3` (실호출 검증 완료, 일 1회 호출) · 구글 뉴스 RSS(종목명 상위 3개, 일반 리그 표시 전용, 봇 미사용, 시세 배치와 장애 분리, D-076·D-080)
 - **BO 최종 5기능(`D-061·D-077·D-083·D-084`):** ① 운영 대시보드(현재 남은 방 기준) ② 방 강제 중지 및 삭제(강제 중지된 방만 삭제 가능 + 사유 필수) ③ 방 생성 금지 토글(`app_settings.allow_league_creation`) ④ 거래정지 토글(`stocks.is_suspended`) ⑤ 카드 확률 설정 `B12`(카드별 ON/OFF, 켜진 카드 확률 총합 100%일 때만 저장). `'지금 수집'`·`B10`·외부 알림 제외. 관리자 로그인은 세션 쿠키(D-062), 어드민 세션은 게임 참여 불가(D-065·D-087). 실연동 BO 대시보드는 `GET /api/admin/dashboard`(세션 쿠키 검증·service role)로 `admin_dashboard(p_range)`·최근 `admin_actions`·전체 리그 목록·수집 기록을 표시한다(`03` §32)
 - **데이터 보관(`D-070~D-073·D-076·D-086`):** `stock_prices`·`stock_news` 영구 보관, `league_archive`(익명 집계) 미보관·전부 삭제, 빈 계정 7일 뒤 삭제, 미시작 방은 참가자·봇 여부 관계없이 생성일로부터 7일 뒤 삭제
@@ -54,3 +54,11 @@ updated: 2026-12-30
 - **리그·카드·주문:** 자동 마감 최종 수익률은 종료일 이하 최신 기준일 종가(D-054)·조회 시 R1 계산(D-055), 주문 확인 모달(D-057), 즉시 체결 유지(D-066), 마감 취소 불가(D-067), 시작 전 이름·기간·초기 자금 수정(타임머신 기간 포함, 초기 자금 변경 시 참가자 `cash` 동기화 + '수정됨' 안내, D-059·D-079·D-085), **카드 교체 매일 `16:00 KST`(D-088)**, **FO 카드별 출현 확률(%) 공개(D-089)**, **카드 6종 사용·수신 시 16비트 도트 전체 화면 연출·8비트 합성 효과음·즉시 닫기·음소거 토글(`localStorage`, D-091)** · **8비트 칩튠 BGM 5종 루프(화면별)·BO 무음·BGM·효과음 통합 음소거 토글(`localStorage`, 첫 클릭/탭 후 재생, D-092)**
 - **복구 코드(`D-068·D-069·D-078`):** 1대만 유지(새 기기 연결 시 이전 기기 자동 로그아웃), 첫 발급 저장 확인 필수, `F25` 삭제, CAPTCHA 제외(D-074)
 - **디자인·다국어(`D-081·D-082`):** 16비트 도트 그래픽 게임 스타일(크림·네이비·골드 팔레트) · 5개 국어(`ko/en/zh/ja/es`) 언어 변경 버튼, 고정 UI JSON 번역(DB 오류는 i18n 키로 반환)
+
+## D-108~D-111 반영 (2026-12-30 구현·배포·실서버 검증)
+
+- **D-108 카드 턴제 마감·일괄 정산 + 타임머신 Ready:** 공격 카드는 사용 시 예약만 저장하고 카드 하루 마감 뒤 정산한다. 일반 리그 15:00 선택·사용 마감 → 16:00 정산(크론 `/api/cron/settle-cards`), 타임머신은 하루 1/3 선택·사용 + 2/3 효과·매매, 봇 제외 사람 전원이 매매까지 마치면 `Ready`로 다음 가상일. DB `tm_ready`·`card_settlements` 추가, `use_card_pending`·`settle_cards`·`settle_due_cards`·`tm_ready(_status)`·`card_use_deadline`·`card_day_deadline` 신설, `pick_cards`·`bot_cards`·`place_order_core`·`advance_tm` 교체(`20261230_d108_turn_based_cards.sql`).
+- **D-109 지정 날짜 배치·중복 스킵:** `/api/cron/sync-prices?date=YYYY-MM-DD` + BO `/admin/stocks` 기준일 실행 버튼. 이미 적재된 날짜는 `skipped_duplicate`, 없는 날짜는 `no_new_data`, 형식 오류 `400 bad_date`. `apply_daily_stock_prices(date)`로 현재가 동기화(기존 `stocks` upsert NOT NULL 오류 수정). 마이그레이션 2개.
+- **D-110 자동 마감:** `close_expired_leagues()`가 기간 지난 리그를 마지막 카드 하루 정산 후 `closed_at`·`closed_reason='auto'`·`final_return` 고정 저장. 매일 배치 6단계.
+- **D-111 결과 공유 카드 버튼:** 마감 리그 상세에서 도트 모달 미리보기·`navigator.share`·PNG 저장. 5개 국어 13키 추가.
+- **검증:** 실서버 400/401/`skipped_duplicate`/실제 215행 적재·현재가 이동, 자동 마감 1리그(`final_return` 0.00) 후 임시 리그 삭제, 공유 카드 PNG 1080×1920(68,996 bytes) 저장, 예약→정산→효과 적용·Ready 다음 가상일 전환, 정산 API 멱등. 자세한 표는 `docs/10_QA체크리스트.md` 부록 D.
