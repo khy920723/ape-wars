@@ -90,6 +90,7 @@ export default function LeagueDetailPage() {
     startTmLeague,
     advanceTm,
     addBots,
+    removeBot,
     readyTm,
     tmReadyStatus,
   } = useMock();
@@ -104,6 +105,7 @@ export default function LeagueDetailPage() {
   const [selectedSlots, setSelectedSlots] = useState<number[]>([]);
   const [picking, setPicking] = useState(false);
   const [addingBots, setAddingBots] = useState(false);
+  const [removingBot, setRemovingBot] = useState<string | null>(null);
   const [startingTm, setStartingTm] = useState(false);
   // D-108: 타임머신 준비 완료(Ready) 상태·틱
   const [readyBusy, setReadyBusy] = useState(false);
@@ -313,11 +315,8 @@ export default function LeagueDetailPage() {
       setReadyBusy(false);
     }
   };
-  // D-105·D-106: 참가 슬롯 6칸 (실제 참가자 + 시작 전 자동 합류 예정 봇 + 빈 자리)
-  const botsToJoin = league.botFill
-    ? Math.min(league.botCount, Math.max(0, 6 - members.length))
-    : 0;
-  const emptySeatCount = Math.max(0, 6 - members.length - botsToJoin);
+  // D-105·D-113: 참가 슬롯 6칸 (실제 참가자 사람·대기 방에서 넣은 봇 + 빈 자리). 자동 합류 예정 봇은 없다
+  const emptySeatCount = Math.max(0, 6 - members.length);
 
   const handleAddBots = async (count: number) => {
     if (addingBots) return;
@@ -336,6 +335,24 @@ export default function LeagueDetailPage() {
       }
     } finally {
       setAddingBots(false);
+    }
+  };
+  const handleRemoveBot = async (botUserId: string) => {
+    if (removingBot) return;
+    setRemovingBot(botUserId);
+    try {
+      const res = await removeBot(leagueId, botUserId);
+      if (res.ok) {
+        showToast(t('league.botRemoved'));
+      } else if (res.error === 'not_owner') {
+        showToast(t('edit.err.not_owner'));
+      } else if (res.error === 'not_scheduled') {
+        showToast(t('edit.err.not_scheduled'));
+      } else {
+        showToast(t('league.botRemoveFailed'));
+      }
+    } finally {
+      setRemovingBot(null);
     }
   };
   const inviteLink = origin ? `${origin}/join/${league.inviteCode}` : `/join/${league.inviteCode}`;
@@ -690,21 +707,21 @@ export default function LeagueDetailPage() {
                             </span>
                           )}
                         </span>
+                        {isBot && isOwner && league.status === 'scheduled' && (
+                          <button
+                            type="button"
+                            disabled={removingBot === m.userId}
+                            onClick={() => void handleRemoveBot(m.userId)}
+                            aria-label={t('league.botRemove')}
+                            title={t('league.botRemove')}
+                            className="mt-0.5 border border-[#B91C1C] bg-[#FFF1F0] px-1 py-0.5 font-pixel text-[9px] font-bold text-[#B91C1C] hover:bg-[#FFE0DE] disabled:opacity-50"
+                          >
+                            × {t('league.botRemove')}
+                          </button>
+                        )}
                       </div>
                     );
                   })}
-                  {Array.from({ length: botsToJoin }).map((_, i) => (
-                    <div
-                      key={`pending-bot-${i}`}
-                      className="flex min-w-0 flex-col items-center gap-0.5 border-2 border-dashed border-[#38BDF8] bg-[#EFF8FF] px-1 py-1.5"
-                    >
-                      <RobotAvatar size={30} />
-                      <span className="font-pixel text-[10px] font-bold text-[#0369A1]">
-                        {t('league.botPending')}
-                      </span>
-                      <span className="pixel-badge pixel-badge-blue px-1 py-0 text-[9px]">BOT</span>
-                    </div>
-                  ))}
                   {Array.from({ length: emptySeatCount }).map((_, i) =>
                     isOwner && league.status === 'scheduled' ? (
                       <button
@@ -717,7 +734,7 @@ export default function LeagueDetailPage() {
                         className="flex min-h-[72px] min-w-0 flex-col items-center justify-center gap-0.5 border-2 border-dashed border-[#B8AE9A] bg-[#F5EFE0] px-1 py-1.5 font-pixel text-[10px] text-[#8A7A62] hover:border-[#5B8EC9] hover:bg-[#EFF8FF] hover:text-[#0369A1] disabled:opacity-50"
                       >
                         <span className="text-base leading-none">＋</span>
-                        <span>{t('league.emptySeat')}</span>
+                        <span>{t('league.botAdd')}</span>
                       </button>
                     ) : (
                       <div
@@ -729,9 +746,6 @@ export default function LeagueDetailPage() {
                     ),
                   )}
                 </div>
-                {botsToJoin > 0 && (
-                  <div className="mt-1 text-[#5A4A35]">🤖 {t('league.botsWillJoin', { n: botsToJoin })}</div>
-                )}
                 {members.length <= 1 && (
                   <div className="mt-1 text-[#8A6A1F]">🎟 {t('league.inviteShare')}</div>
                 )}
@@ -1184,14 +1198,7 @@ export default function LeagueDetailPage() {
                 <span className={`pixel-badge ${statusBadgeClass}`}>{t(`status.${league.status}`)}</span>
               </dd>
               <dt className="font-pixel text-[11px] text-[#6B5A42]">{t('league.members')}</dt>
-              <dd className="font-bold text-navy">
-                {members.length} / 6
-                {league.status === 'scheduled' && botsToJoin > 0 && (
-                  <span className="ml-1 font-pixel text-[10px] font-normal text-[#6B5A42]">
-                    (+{t('common.bot')} {botsToJoin})
-                  </span>
-                )}
-              </dd>
+              <dd className="font-bold text-navy">{members.length} / 6</dd>
               <dt className="font-pixel text-[11px] text-[#6B5A42]">{t('league.initialCash')}</dt>
               <dd className="font-bold text-navy">{formatWon(league.initialCash)}</dd>
               <dt className="font-pixel text-[11px] text-[#6B5A42]">{t('league.inviteCode')}</dt>

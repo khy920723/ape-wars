@@ -243,14 +243,7 @@ export default function JoinPage() {
           <dt className="font-pixel text-[11px] text-[#6B5A42]">{t('league.initialCash')}</dt>
           <dd className="font-bold text-navy">{formatWon(league.initialCash)}</dd>
           <dt className="font-pixel text-[11px] text-[#6B5A42]">{t('league.members')}</dt>
-          <dd className="font-bold text-navy">
-            {members.length} / 6
-            {league.botFill && isScheduled && (
-              <span className="ml-1 font-pixel text-[10px] font-normal text-[#6B5A42]">
-                (+{t('common.bot')} {Math.min(league.botCount, Math.max(0, 6 - members.length))})
-              </span>
-            )}
-          </dd>
+          <dd className="font-bold text-navy">{members.length} / 6</dd>
           <dt className="font-pixel text-[11px] text-[#6B5A42]">{t('league.inviteCode')}</dt>
           <dd>
             <span className="border-2 border-[#3A2C18] bg-gold px-2 py-0.5 font-display font-bold tracking-widest text-navy">

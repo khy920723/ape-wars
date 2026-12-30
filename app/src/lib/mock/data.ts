@@ -608,8 +608,8 @@ const LEAGUES: League[] = [
     cardsPerDay: 2,
     sameTargetLimit: 1,
     nearbyCount: 5,
-    botFill: true,
-    botCount: 2,
+    botFill: false, // D-113: 리그 생성 시 봇 자동 채움 없음
+    botCount: 1,
     createdAt: '2026-12-20T10:00:00+09:00',
     editedAt: null,
     closedReason: null,
@@ -630,8 +630,8 @@ const LEAGUES: League[] = [
     cardsPerDay: 2,
     sameTargetLimit: 1,
     nearbyCount: 5,
-    botFill: true,
-    botCount: 2,
+    botFill: false, // D-113: 리그 생성 시 봇 자동 채움 없음
+    botCount: 1,
     createdAt: '2026-12-27T09:00:00+09:00',
     editedAt: '2026-12-28T14:22:00+09:00',
     closedReason: null,
@@ -655,8 +655,8 @@ const LEAGUES: League[] = [
     cardsPerDay: 1,
     sameTargetLimit: 1,
     nearbyCount: 5,
-    botFill: true,
-    botCount: 2,
+    botFill: false, // D-113: 리그 생성 시 봇 자동 채움 없음
+    botCount: 1,
     createdAt: '2026-12-26T18:00:00+09:00',
     editedAt: null,
     closedReason: 'auto',

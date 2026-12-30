@@ -627,6 +627,20 @@ export async function rpcAddMyBots(
   return { count: typeof data === 'number' ? data : Number(data ?? 0), error: null };
 }
 
+export async function rpcRemoveMyBot(
+  sb: SupabaseClient,
+  leagueId: string,
+  botUserId: string,
+): Promise<{ removed: number; error: DbErrorInfo | null }> {
+  // remove_my_bot(p_league_id uuid, p_bot_user_id uuid) returns integer — D-113 방장·시작 전 봇 개별 제거
+  const { data, error } = await sb.rpc('remove_my_bot', {
+    p_league_id: leagueId,
+    p_bot_user_id: botUserId,
+  });
+  if (error) return { removed: 0, error: parseDbError(error) };
+  return { removed: typeof data === 'number' ? data : Number(data ?? 0), error: null };
+}
+
 export async function rpcStartTmLeague(
   sb: SupabaseClient,
   leagueId: string,

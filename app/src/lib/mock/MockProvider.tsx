@@ -90,6 +90,7 @@ export type SimpleError =
   | 'max_leagues'
   | 'avatar_invalid'
   | 'history_failed'
+  | 'not_bot'
   | 'not_configured';
 
 export type OrderError =
@@ -232,6 +233,7 @@ export interface MockContextValue {
   startTmLeague: (leagueId: string) => Promise<{ ok: boolean; error?: SimpleError }>;
   advanceTm: (leagueId: string) => Promise<{ ok: boolean; error?: SimpleError }>;
   addBots: (leagueId: string, count?: number) => Promise<{ ok: boolean; added?: number; error?: SimpleError }>;
+  removeBot: (leagueId: string, botUserId: string) => Promise<{ ok: boolean; removed?: number; error?: SimpleError }>;
   /** BO 운영 대시보드 실데이터(/api/admin/dashboard). 실연동에서만 채워지고 목업은 null */
   adminDashboard: AdminDashboardData | null;
   loadAdminDashboard: (range?: AdminRange) => Promise<void>;
@@ -661,8 +663,8 @@ export function MockProvider({ children }: { children: React.ReactNode }) {
         cardsPerDay: input.cardsPerDay,
         sameTargetLimit: input.sameTargetLimit,
         nearbyCount: input.nearbyCount,
-        botFill: input.botFill,
-        botCount: input.botCount,
+        botFill: false, // D-113: 리그 생성 시 봇 자동 채움 없음
+        botCount: 1,
         createdAt: nowKstIso(),
         editedAt: null,
         closedReason: null,
@@ -1284,6 +1286,28 @@ export function MockProvider({ children }: { children: React.ReactNode }) {
     [commit],
   );
 
+  // D-113: 방장이 시작 전(scheduled) 대기 방에서 봇 한 명을 뺀다
+  const removeBot = useCallback(
+    (leagueId: string, botUserId: string) => {
+      const prev = stateRef.current;
+      const league = prev.leagues.find((l) => l.id === leagueId);
+      if (!league) return { ok: false, error: 'not_found' as SimpleError };
+      if (league.ownerId !== prev.currentUserId) {
+        return { ok: false, error: 'not_owner' as SimpleError };
+      }
+      if (league.closedAt) return { ok: false, error: 'already_closed' as SimpleError };
+      if (league.status !== 'scheduled') return { ok: false, error: 'not_scheduled' as SimpleError };
+      const member = prev.members.find(
+        (m) => m.leagueId === leagueId && m.userId === botUserId,
+      );
+      const user = prev.users.find((u) => u.id === botUserId);
+      if (!member || !user?.isBot) return { ok: false, error: 'not_bot' as SimpleError };
+      commit({ ...prev, members: prev.members.filter((m) => m.id !== member.id) });
+      return { ok: true, removed: 1 };
+    },
+    [commit],
+  );
+
   // ---------- admin ----------
   const adminLogin = useCallback(
     (password: string, actorRaw: string) => {
@@ -1608,6 +1632,7 @@ export function MockProvider({ children }: { children: React.ReactNode }) {
     startTmLeague: async () => ({ ok: true }),
     advanceTm: async () => ({ ok: true }),
     addBots: async (leagueId, count) => addBots(leagueId, count),
+    removeBot: async (leagueId, botUserId) => removeBot(leagueId, botUserId),
     adminDashboard: null,
     loadAdminDashboard: async () => undefined,
     adminLogin: async (password, actor) => adminLogin(password, actor),

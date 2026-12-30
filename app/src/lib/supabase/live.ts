@@ -1629,6 +1629,36 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
     [getSb, loadFromDb],
   );
 
+  // D-113: 방장이 시작 전(scheduled) 대기 방에서 봇 한 명을 뺀다(rpc remove_my_bot)
+  const removeBot = useCallback(
+    async (leagueId: string, botUserId: string) => {
+      try {
+        const sb = getSb();
+        const res = await db.rpcRemoveMyBot(sb, leagueId, botUserId);
+        if (res.error) {
+          const c = res.error.code;
+          if (c === 'err.db.not_owner') return { ok: false, error: 'not_owner' as SimpleError };
+          if (c === 'err.db.already_started') {
+            return { ok: false, error: 'not_scheduled' as SimpleError };
+          }
+          if (c === 'err.db.league_closed') {
+            return { ok: false, error: 'already_closed' as SimpleError };
+          }
+          if (c === 'err.db.league_not_found') {
+            return { ok: false, error: 'not_found' as SimpleError };
+          }
+          if (c === 'err.db.not_bot') return { ok: false, error: 'not_bot' as SimpleError };
+          return { ok: false, error: 'not_configured' as SimpleError };
+        }
+        await loadFromDb({ catalog: false });
+        return { ok: true, removed: res.removed };
+      } catch {
+        return { ok: false, error: 'not_configured' as SimpleError };
+      }
+    },
+    [getSb, loadFromDb],
+  );
+
   /* ---------------- BO (인증 API + 서버 액션) ---------------- */
   const adminLogin = useCallback(async (password: string, actorRaw: string): Promise<AdminLoginResult> => {
     try {
@@ -1842,6 +1872,7 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
       startTmLeague,
       advanceTm,
       addBots,
+      removeBot,
       adminDashboard,
       loadAdminDashboard,
       adminLogin,
@@ -1894,6 +1925,7 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
     startTmLeague,
     advanceTm,
     addBots,
+    removeBot,
     adminDashboard,
     loadAdminDashboard,
     adminLogin,

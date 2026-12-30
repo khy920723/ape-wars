@@ -971,7 +971,7 @@ begin
     btrim(p_name), v_uid, p_initial_cash, p_league_type,
     case when p_league_type = 'live' then p_start_date else null end,
     case when p_league_type = 'live' then p_end_date else null end,
-    v_code, p_theme_id, v_cards, v_same, v_nearby, coalesce(p_bot_fill, false), v_bots,
+    v_code, p_theme_id, v_cards, v_same, v_nearby, false, v_bots,  -- D-113: p_bot_fill 무시, 항상 bot_fill=false
     case when p_league_type = 'time_machine' then p_tm_start_date else null end,
     v_tm_days, v_tm_minutes
   ) returning * into v_l;
@@ -1083,7 +1083,7 @@ declare
   v_l leagues;
   v_uid uuid;
   v_today date := (now() at time zone 'Asia/Seoul')::date;
-  v_people integer;
+  v_total integer;
 begin
   v_code := upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'));
   if v_code is null or v_code !~ '^[A-HJ-NP-Z2-9]{8}$' then
@@ -1126,12 +1126,11 @@ begin
     end if;
   end if;
 
-  -- 정원 6명(사람만 센다, 봇은 시작 때 들어오므로 제외)
-  select count(*) into v_people
+  -- D-113: 대기 방에서 넣은 봇이 먼저 자리를 차지하므로 정원 6명은 사람+봇 합산으로 센다
+  select count(*) into v_total
     from league_members lm
-    join users u on u.id = lm.user_id
-   where lm.league_id = v_l.id and not u.is_bot;
-  if v_people >= 6 then
+   where lm.league_id = v_l.id;
+  if v_total >= 6 then
     raise exception using errcode = 'P0001', message = 'err.db.league_full';
   end if;
 
@@ -3042,8 +3041,53 @@ grant execute on function use_card_core(uuid, uuid, uuid, uuid) to service_role;
 revoke all on function add_bots(uuid) from public, anon, authenticated;
 grant execute on function add_bots(uuid) to service_role;
 
+-- D-113: 방장이 시작 전 대기 방에서 봇 한 명을 뺀다. 봇이 아니거나 그 리그 참가자가 아니면 err.db.not_bot.
+create or replace function remove_my_bot(p_league_id uuid, p_bot_user_id uuid)
+returns integer
+language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := current_user_id();
+  v_today date := (now() at time zone 'Asia/Seoul')::date;
+  v_l leagues;
+  v_member_id uuid;
+  v_is_bot boolean;
+begin
+  if v_uid is null then
+    raise exception using errcode = 'P0001', message = 'err.db.not_authenticated';
+  end if;
+  select * into v_l from leagues l where l.id = p_league_id for update;
+  if v_l.id is null then
+    raise exception using errcode = 'P0001', message = 'err.db.league_not_found';
+  end if;
+  if v_l.owner_id <> v_uid then
+    raise exception using errcode = 'P0001', message = 'err.db.not_owner';
+  end if;
+  if v_l.closed_at is not null then
+    raise exception using errcode = 'P0001', message = 'err.db.league_closed';
+  end if;
+  if v_l.started_at is not null
+     or (v_l.league_type = 'live' and v_today >= v_l.start_date) then
+    raise exception using errcode = 'P0001', message = 'err.db.already_started';
+  end if;
+
+  select lm.id, u.is_bot into v_member_id, v_is_bot
+    from league_members lm
+    join users u on u.id = lm.user_id
+   where lm.league_id = v_l.id
+     and lm.user_id = p_bot_user_id;
+  if v_member_id is null or coalesce(v_is_bot, false) is not true then
+    raise exception using errcode = 'P0001', message = 'err.db.not_bot';
+  end if;
+
+  delete from league_members lm where lm.id = v_member_id;
+  return 1;
+end $$;
+
 revoke all on function add_my_bots(uuid, smallint) from public, anon;
 grant execute on function add_my_bots(uuid, smallint) to authenticated, service_role;
+
+revoke all on function remove_my_bot(uuid, uuid) from public, anon;
+grant execute on function remove_my_bot(uuid, uuid) to authenticated, service_role;
 
 
 revoke all on function bot_cards(uuid) from public, anon, authenticated;
