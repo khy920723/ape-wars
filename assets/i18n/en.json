@@ -465,5 +465,18 @@
   "league.saveImage": "Save image",
   "league.shareSaved": "Image saved.",
   "league.shareNote": "1080×1920 PNG · your rank, return, and the top 3 only.",
-  "common.retry": "Retry"
+  "common.retry": "Retry",
+  "league.cardDeadline": "Closes in {time}",
+  "league.cardClosed": "Selection closed · settling soon",
+  "league.cardPending": "pending",
+  "league.cardPendingHint": "Effects apply together after the deadline.",
+  "league.readyTitle": "Ready for next day",
+  "league.readyDesc": "When everyone has used cards and traded, Ready moves to the next day right away.",
+  "league.readyButton": "Ready",
+  "league.readyDone": "Ready done",
+  "league.readyCount": "Ready {ready}/{need}",
+  "league.readyWaiting": "Marked ready. The next day starts when everyone is ready.",
+  "league.readyAdvanced": "Everyone was ready — moving to the next day!",
+  "league.readyFailed": "Could not mark ready. Please try again.",
+  "cardErr.card_closed": "Selection time is over for this card day."
 }

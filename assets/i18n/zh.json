@@ -465,5 +465,18 @@
   "league.saveImage": "保存图片",
   "league.shareSaved": "图片已保存。",
   "league.shareNote": "1080×1920 PNG · 仅包含你的排名、收益率和前三名。",
-  "common.retry": "重试"
+  "common.retry": "重试",
+  "league.cardDeadline": "距离选择·使用截止还有 {time}",
+  "league.cardClosed": "选择已截止 · 即将统一结算",
+  "league.cardPending": "待结算",
+  "league.cardPendingHint": "截止后会统一生效。",
+  "league.readyTitle": "准备下一天",
+  "league.readyDesc": "所有人用完卡并完成交易后按准备，立即进入下一天。",
+  "league.readyButton": "准备",
+  "league.readyDone": "已准备",
+  "league.readyCount": "准备 {ready}/{need}",
+  "league.readyWaiting": "已准备。全体准备好后进入下一天。",
+  "league.readyAdvanced": "大家已准备好，进入下一天！",
+  "league.readyFailed": "未能标记准备，请稍后再试。",
+  "cardErr.card_closed": "本卡日的选择·使用时间已结束。"
 }

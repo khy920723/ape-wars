@@ -465,5 +465,18 @@
   "league.saveImage": "이미지 저장",
   "league.shareSaved": "이미지를 저장했어요.",
   "league.shareNote": "1080×1920 PNG · 내 순위·수익률과 상위 3명만 담아요.",
-  "common.retry": "다시 시도"
+  "common.retry": "다시 시도",
+  "league.cardDeadline": "선택·사용 마감까지 {time}",
+  "league.cardClosed": "선택·사용 마감 · 곧 일괄 정산돼요",
+  "league.cardPending": "정산 대기",
+  "league.cardPendingHint": "마감 뒤 한꺼번에 효과가 적용돼요.",
+  "league.readyTitle": "다음 가상일 준비",
+  "league.readyDesc": "모두가 카드 사용·매매를 마치고 준비를 누르면 바로 다음 가상일로 넘어가요.",
+  "league.readyButton": "준비 완료",
+  "league.readyDone": "준비 완료됨",
+  "league.readyCount": "준비 {ready}/{need}",
+  "league.readyWaiting": "준비를 눌렀어요. 모두 준비하면 다음 가상일로 넘어가요.",
+  "league.readyAdvanced": "모두 준비해서 다음 가상일로 넘어갔어요!",
+  "league.readyFailed": "준비를 누르지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+  "cardErr.card_closed": "선택·사용 시간이 끝났어요. 이번 카드 하루는 마감됐어요."
 }

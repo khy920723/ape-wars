@@ -572,6 +572,34 @@ async function runDaily(): Promise<SyncResult> {
   }
   steps.news = newsStep;
 
+  /* ---------- 5) 카드 하루 일괄 정산 (D-108, 정산 시각이 지난 카드 하루) ---------- */
+  const settleStep: StepResult = { ok: true, settled: 0, applied: 0, blocked: 0, voided: 0, failed: 0 };
+  try {
+    const { data: res, error: rpcErr } = await sb.rpc('settle_due_cards', { p_limit: 200 });
+    if (rpcErr) throw new Error(rpcErr.message);
+    const r = (res ?? {}) as {
+      settled?: number;
+      applied?: number;
+      blocked?: number;
+      void?: number;
+      failed?: number;
+    };
+    settleStep.settled = Number(r.settled ?? 0);
+    settleStep.applied = Number(r.applied ?? 0);
+    settleStep.blocked = Number(r.blocked ?? 0);
+    settleStep.voided = Number(r.void ?? 0);
+    settleStep.failed = Number(r.failed ?? 0);
+    if (settleStep.failed) settleStep.ok = false;
+    parts.push(
+      `카드 정산 ${settleStep.settled}건(적용 ${settleStep.applied}·방패 ${settleStep.blocked}·무효 ${settleStep.voided})`,
+    );
+  } catch (e) {
+    settleStep.ok = false;
+    settleStep.error = errMessage(e);
+    parts.push(`카드 정산 실패: ${settleStep.error}`);
+  }
+  steps.cardSettle = settleStep;
+
   /* ---------- 5) 기간 끝난 리그 자동 마감 확정 저장 (D-110) ---------- */
   const closeStep: StepResult = { ok: true, closed: 0, ids: [] as string[] };
   try {

@@ -661,6 +661,37 @@ export async function rpcAddBots(
   return { count: typeof data === 'number' ? data : Number(data ?? 0), error: null };
 }
 
+
+export interface TmReadyStatus {
+  active: boolean;
+  seq?: number;
+  baseDate?: string | null;
+  need?: number;
+  ready?: number;
+  allDone?: boolean;
+  startedAt?: string | null;
+}
+
+export async function rpcTmReady(
+  sb: SupabaseClient,
+  leagueId: string,
+): Promise<{ data: Record<string, unknown> | null; error: DbErrorInfo | null }> {
+  // tm_ready(p_league_id uuid) returns jsonb — D-108 타임머신 준비 완료
+  const { data, error } = await sb.rpc('tm_ready', { p_league_id: leagueId });
+  if (error) return { data: null, error: parseDbError(error) };
+  return { data: (data ?? null) as Record<string, unknown> | null, error: null };
+}
+
+export async function rpcTmReadyStatus(
+  sb: SupabaseClient,
+  leagueId: string,
+): Promise<TmReadyStatus | null> {
+  // tm_ready_status(p_league_id uuid) returns jsonb — 부수효과 없는 상태 읽기
+  const { data, error } = await sb.rpc('tm_ready_status', { p_league_id: leagueId });
+  if (error || !data) return null;
+  return data as TmReadyStatus;
+}
+
 /** 서버 라우트(/api/leagues/[id]/ranking)로 리그 랭킹(수익률)을 가져온다. service_role 은 서버에서만 쓴다. */
 export async function fetchLeagueRanking(
   leagueId: string,

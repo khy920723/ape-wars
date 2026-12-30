@@ -164,6 +164,7 @@ function mapLeague(l: db.LeagueRow): League {
     editedAt: l.edited_at,
     closedReason: l.closed_reason,
     closedAt: l.closed_at,
+    startedAt: l.started_at,
     forceClosed: l.closed_reason === 'admin',
   };
 }
@@ -185,6 +186,8 @@ function mapCardError(code: string | null): SimpleError {
     case 'err.db.already_picked':
     case 'err.db.already_picked ':
       return 'already_picked';
+    case 'err.db.card_closed':
+      return 'card_closed';
     case 'err.db.card_not_found':
     case 'err.db.bad_target':
     case 'err.db.target_required':
@@ -1534,6 +1537,43 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
     [getSb, loadFromDb],
   );
 
+
+  // D-108: 타임머신 Ready — 사람 참가자가 모두 매매까지 마치면 다음 가상일로 넘어간다
+  const readyTm = useCallback(
+    async (leagueId: string): Promise<{ ok: boolean; error?: SimpleError; allDone?: boolean; advanced?: boolean }> => {
+      try {
+        const sb = getSb();
+        const { data, error } = await db.rpcTmReady(sb, leagueId);
+        if (error) {
+          if (error.code === 'err.db.card_unavailable') return { ok: false, error: 'no_card' };
+          if (error.code === 'err.db.not_in_league') return { ok: false, error: 'not_member' };
+          return { ok: false, error: 'not_configured' };
+        }
+        await loadFromDb({ catalog: false });
+        return {
+          ok: true,
+          allDone: Boolean(data?.all_done),
+          advanced: Boolean(data?.advanced),
+        };
+      } catch {
+        return { ok: false, error: 'not_configured' };
+      }
+    },
+    [getSb, loadFromDb],
+  );
+
+  const tmReadyStatus = useCallback(
+    async (leagueId: string) => {
+      try {
+        const sb = getSb();
+        return await db.rpcTmReadyStatus(sb, leagueId);
+      } catch {
+        return null;
+      }
+    },
+    [getSb],
+  );
+
   // D-106: 방장이 시작 전(scheduled) 방에 봇을 수동 추가한다(rpc add_my_bots)
   const addBots = useCallback(
     async (leagueId: string, count = 1) => {
@@ -1792,6 +1832,8 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
       deleteLeague,
       saveCardTypes,
       runManualSync,
+      readyTm,
+      tmReadyStatus,
       resetMockData: () => undefined,
     };
   }, [
@@ -1842,6 +1884,8 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
     deleteLeague,
     saveCardTypes,
     runManualSync,
+    readyTm,
+    tmReadyStatus,
   ]);
 
   return value;

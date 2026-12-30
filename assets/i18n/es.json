@@ -465,5 +465,18 @@
   "league.saveImage": "Guardar imagen",
   "league.shareSaved": "Imagen guardada.",
   "league.shareNote": "PNG 1080×1920 · solo tu puesto, tu rentabilidad y el top 3.",
-  "common.retry": "Reintentar"
+  "common.retry": "Reintentar",
+  "league.cardDeadline": "Cierra en {time}",
+  "league.cardClosed": "Selección cerrada · se liquidará pronto",
+  "league.cardPending": "pendiente",
+  "league.cardPendingHint": "Los efectos se aplican juntos tras el cierre.",
+  "league.readyTitle": "Listo para el siguiente día",
+  "league.readyDesc": "Cuando todos terminen cartas y operaciones, Listo pasa al día siguiente.",
+  "league.readyButton": "Listo",
+  "league.readyDone": "Listo",
+  "league.readyCount": "Listos {ready}/{need}",
+  "league.readyWaiting": "Marcado. El día siguiente empieza cuando todos estén listos.",
+  "league.readyAdvanced": "¡Todos listos, pasando al siguiente día!",
+  "league.readyFailed": "No se pudo marcar. Inténtalo de nuevo.",
+  "cardErr.card_closed": "El tiempo de selección de este día de cartas ha terminado."
 }

@@ -37,6 +37,33 @@ function formatDateTimeShort(iso: string) {
   return formatKstDateTime(iso);
 }
 
+/** D-108: 카드 선택·사용 마감 시각(ms). 일반은 카드 하루 D+1 15:00 KST, 타임머신은 가상 하루의 1/3 */
+function cardDeadlineMs(league: {
+  leagueType: 'live' | 'time_machine';
+  tmDayMinutes?: number;
+  startedAt?: string | null;
+}, cardDay: string | null): number | null {
+  if (league.leagueType === 'time_machine') {
+    if (!league.startedAt || !league.tmDayMinutes) return null;
+    const start = Date.parse(league.startedAt);
+    if (!Number.isFinite(start)) return null;
+    const len = league.tmDayMinutes * 60 * 1000;
+    const seq = Math.floor((Date.now() - start) / len) + 1;
+    return start + (seq - 1) * len + len / 3;
+  }
+  if (!cardDay) return null;
+  const t = Date.parse(`${addDays(cardDay, 1)}T15:00:00+09:00`);
+  return Number.isFinite(t) ? t : null;
+}
+
+function formatRemain(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+}
+
 export default function LeagueDetailPage() {
   const params = useParams<{ id: string }>();
   const leagueId = typeof params?.id === 'string' ? params.id : '';
@@ -63,6 +90,8 @@ export default function LeagueDetailPage() {
     startTmLeague,
     advanceTm,
     addBots,
+    readyTm,
+    tmReadyStatus,
   } = useMock();
   const { t, formatWon, formatPct, changeClass } = useI18n();
   const { showToast } = useToast();
@@ -76,6 +105,18 @@ export default function LeagueDetailPage() {
   const [picking, setPicking] = useState(false);
   const [addingBots, setAddingBots] = useState(false);
   const [startingTm, setStartingTm] = useState(false);
+  // D-108: 타임머신 준비 완료(Ready) 상태·틱
+  const [readyBusy, setReadyBusy] = useState(false);
+  const [myReady, setMyReady] = useState(false);
+  const [tmStatus, setTmStatus] = useState<{
+    seq?: number;
+    need?: number;
+    ready?: number;
+    allDone?: boolean;
+    baseDate?: string | null;
+  } | null>(null);
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  const lastSeqRef = useRef<number | null>(null);
   // D-111: 결과 공유 카드(마감 리그) — 미리보기·공유·이미지 저장
   const [shareOpen, setShareOpen] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
@@ -135,8 +176,39 @@ export default function LeagueDetailPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, isLive, leagueId, league?.leagueType, league?.status, league?.closedAt, advanceTm]);
 
-  const ranking = useMemo(() => getRanking(leagueId), [getRanking, leagueId, state.members, state.orders, state.stocks, state.currentUserId]);
-  const me = ranking.find((r) => r.isMe);
+  // D-108: 마감 카운트다운·준비 상태를 시간 흐름에 맞춰 갱신
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowTick(Date.now()), 20000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // D-108: 타임머신은 몇 초 간격으로 준비 상태만 가볍게 확인해 다음 가상일 전환을 반영
+  useEffect(() => {
+    if (!hydrated || !isLive || !league) return undefined;
+    if (league.leagueType !== 'time_machine' || league.status !== 'active') return undefined;
+    let cancelled = false;
+    const poll = async () => {
+      const st = await tmReadyStatus(leagueId);
+      if (cancelled || !st || st.active === false) return;
+      setTmStatus(st);
+      if (lastSeqRef.current !== null && st.seq != null && st.seq !== lastSeqRef.current) {
+        lastSeqRef.current = st.seq;
+        setMyReady(false);
+        void advanceTm(leagueId);
+      } else if (lastSeqRef.current === null && st.seq != null) {
+        lastSeqRef.current = st.seq;
+      }
+    };
+    void poll();
+    const timer = window.setInterval(() => void poll(), 4000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, isLive, leagueId, league?.leagueType, league?.status, tmReadyStatus, advanceTm]);
+
+  const ranking = useMemo(() => getRanking(leagueId), [getRanking, leagueId, state.members, state.orders, state.stocks, state.currentUserId]);  const me = ranking.find((r) => r.isMe);
   const theme = league ? getTheme(league.themeId) : undefined;
   const members = league ? getMembers(league.id) : [];
   const cardState = getCardState(leagueId);
@@ -218,6 +290,29 @@ export default function LeagueDetailPage() {
 
   const pickedCount = cardState ? cardState.slots.filter((s) => s.picked).length : 0;
   const isOwner = league.ownerId === currentUser.id;
+  // D-108: 선택·사용 마감 시각과 남은 시간
+  const deadlineMs = cardDeadlineMs(league, cardState?.cardDay ?? null);
+  const cardClosed = deadlineMs != null && nowTick >= deadlineMs;
+  const cardRemainMs = deadlineMs != null ? deadlineMs - nowTick : null;
+
+  const handleReady = async () => {
+    if (readyBusy) return;
+    setReadyBusy(true);
+    try {
+      const res = await readyTm(leagueId);
+      if (!res.ok) {
+        showToast(t('league.readyFailed'));
+        return;
+      }
+      setMyReady(true);
+      const st = await tmReadyStatus(leagueId);
+      if (st) setTmStatus(st);
+      if (res.advanced) showToast(t('league.readyAdvanced'));
+      else showToast(t('league.readyWaiting'));
+    } finally {
+      setReadyBusy(false);
+    }
+  };
   // D-105·D-106: 참가 슬롯 6칸 (실제 참가자 + 시작 전 자동 합류 예정 봇 + 빈 자리)
   const botsToJoin = league.botFill
     ? Math.min(league.botCount, Math.max(0, 6 - members.length))
@@ -277,6 +372,10 @@ export default function LeagueDetailPage() {
 
   const handlePick = async (slot: CardSlot) => {
     if (slot.picked || picking) return;
+    if (cardClosed) {
+      showToast(t('cardErr.card_closed'));
+      return;
+    }
     if (isLive) {
       // 실연동: pick_cards(p_slots)는 하루 한 번 N장을 한꺼번에 확정한다 → 선택 후 확인
       if (pickedCount > 0) return;
@@ -327,6 +426,10 @@ export default function LeagueDetailPage() {
 
   const handleUseOn = async (targetUserId: string) => {
     if (targetSlot == null) return;
+    if (cardClosed) {
+      showToast(t('cardErr.card_closed'));
+      return;
+    }
     const slot = cardState?.slots.find((s) => s.slot === targetSlot);
     if (!slot) return;
     const res = await useCard(leagueId, targetSlot, targetUserId);
@@ -730,6 +833,25 @@ export default function LeagueDetailPage() {
                 </div>
               </div>
 
+              <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+                {cardRemainMs != null && !cardClosed && (
+                  <span className="pixel-badge pixel-badge-gold">
+                    ⏰ {t('league.cardDeadline', { time: formatRemain(cardRemainMs) })}
+                  </span>
+                )}
+                {cardClosed && (
+                  <span className="pixel-badge pixel-badge-navy">{t('league.cardClosed')}</span>
+                )}
+                {league.leagueType === 'time_machine' && (
+                  <span className="pixel-badge pixel-badge-cream">
+                    🤝 {t('league.readyCount', {
+                      ready: tmStatus?.ready ?? 0,
+                      need: tmStatus?.need ?? members.filter((m) => !getUser(m.userId)?.isBot).length,
+                    })}
+                  </span>
+                )}
+              </div>
+
               <div className="mt-1 grid grid-cols-5 gap-1.5 sm:gap-3">
                 {(cardState?.slots ?? []).map((slot) => {
                   const picked = slot.picked;
@@ -791,6 +913,7 @@ export default function LeagueDetailPage() {
                           <button
                             type="button"
                             className="pixel-btn px-btn pixel-btn-sm min-h-[34px] w-full px-1 py-0.5 text-[11px] sm:text-xs"
+                            disabled={cardClosed}
                             onClick={() => openTargetModal(slot.slot)}
                           >
                             {t('league.useCard')}
@@ -804,10 +927,19 @@ export default function LeagueDetailPage() {
                         {picked && slot.used && (
                           <span
                             className={`pixel-badge w-full justify-center text-center text-[9px] ${
-                              slot.blockedByShield ? 'pixel-badge-blue' : 'pixel-badge-navy'
+                              slot.blockedByShield
+                                ? 'pixel-badge-blue'
+                                : code === 'shield' || code === 'peek'
+                                  ? 'pixel-badge-navy'
+                                  : 'pixel-badge-gold'
                             }`}
+                            title={t('league.cardPendingHint')}
                           >
-                            {slot.blockedByShield ? t('overlay.blockedTitle') : '✓'}
+                            {slot.blockedByShield
+                              ? t('overlay.blockedTitle')
+                              : code === 'shield' || code === 'peek'
+                                ? '✓'
+                                : `⏳ ${t('league.cardPending')}`}
                           </span>
                         )}
                       </div>
@@ -824,7 +956,7 @@ export default function LeagueDetailPage() {
                   <button
                     type="button"
                     className="pixel-btn pixel-btn-sm"
-                    disabled={selectedSlots.length === 0 || picking}
+                    disabled={selectedSlots.length === 0 || picking || cardClosed}
                     onClick={confirmPick}
                   >
                     {t('common.confirm')} ({selectedSlots.length}/{league.cardsPerDay})
@@ -866,6 +998,34 @@ export default function LeagueDetailPage() {
                         </span>
                       </span>
                     ))}
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* D-108: 타임머신 준비 완료(Ready) */}
+          {league.status === 'active' && league.leagueType === 'time_machine' && (
+            <section className="pixel-panel p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="font-display font-bold text-navy">🤝 {t('league.readyTitle')}</div>
+                  <div className="text-xs text-[#6B5A42]">{t('league.readyDesc')}</div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="pixel-badge pixel-badge-cream">
+                    {t('league.readyCount', {
+                      ready: tmStatus?.ready ?? 0,
+                      need: tmStatus?.need ?? members.filter((m) => !getUser(m.userId)?.isBot).length,
+                    })}
+                  </span>
+                  <button
+                    type="button"
+                    className="pixel-btn pixel-btn-navy pixel-btn-sm"
+                    disabled={readyBusy || myReady}
+                    onClick={() => void handleReady()}
+                  >
+                    {myReady ? `✓ ${t('league.readyDone')}` : `🤝 ${t('league.readyButton')}`}
+                  </button>
                 </div>
               </div>
             </section>

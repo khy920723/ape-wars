@@ -78,6 +78,7 @@ export type SimpleError =
   | 'prob_sum'
   | 'no_card'
   | 'already_picked'
+  | 'card_closed'
   | 'pick_limit'
   | 'not_held'
   | 'already_used'
@@ -243,6 +244,10 @@ export interface MockContextValue {
   saveCardTypes: (next: CardType[]) => Promise<{ ok: boolean; error?: SimpleError }>;
   /** D-109: BO에서 지정한 기준일(YYYY-MM-DD)의 배치를 수동 1회 실행 */
   runManualSync: (date: string) => Promise<ManualSyncResult>;
+  /** D-108: 타임머신 Ready(다음 가상일로) */
+  readyTm: (leagueId: string) => Promise<{ ok: boolean; error?: SimpleError; allDone?: boolean; advanced?: boolean }>;
+  /** D-108: 타임머신 준비 상태(부수효과 없음) */
+  tmReadyStatus: (leagueId: string) => Promise<{ active: boolean; seq?: number; need?: number; ready?: number; allDone?: boolean; baseDate?: string | null } | null>;
   resetMockData: () => void;
 }
 
@@ -1613,6 +1618,8 @@ export function MockProvider({ children }: { children: React.ReactNode }) {
     deleteLeague: async (leagueId, reason) => deleteLeague(leagueId, reason),
     saveCardTypes: async (next) => saveCardTypes(next),
     runManualSync: async () => ({ ok: false, error: 'not_configured' }),
+    readyTm: async () => ({ ok: false, error: 'not_configured' }),
+    tmReadyStatus: async () => null,
     resetMockData,
   };
 

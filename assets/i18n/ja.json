@@ -465,5 +465,18 @@
   "league.saveImage": "画像を保存",
   "league.shareSaved": "画像を保存しました。",
   "league.shareNote": "1080×1920 PNG · 自分の順位・リターンと上位3名のみ。",
-  "common.retry": "再試行"
+  "common.retry": "再試行",
+  "league.cardDeadline": "選択・使用締切まで {time}",
+  "league.cardClosed": "選択締切 · まもなく一括精算",
+  "league.cardPending": "精算待ち",
+  "league.cardPendingHint": "締切後にまとめて効果が適用されます。",
+  "league.readyTitle": "次の仮想日へ準備",
+  "league.readyDesc": "全員がカード使用・売買を終えて準備を押すと、すぐ次の仮想日へ進みます。",
+  "league.readyButton": "準備完了",
+  "league.readyDone": "準備済み",
+  "league.readyCount": "準備 {ready}/{need}",
+  "league.readyWaiting": "準備しました。全員そろうと次の仮想日へ進みます。",
+  "league.readyAdvanced": "全員準備完了で次の仮想日へ！",
+  "league.readyFailed": "準備できませんでした。もう一度お試しください。",
+  "cardErr.card_closed": "このカード日の選択・使用時間は終了しました。"
 }

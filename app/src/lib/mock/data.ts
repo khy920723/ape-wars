@@ -130,6 +130,8 @@ export interface League {
   closedReason?: ClosedReason | null;
   closedAt?: string | null;
   forceClosed?: boolean;
+  /** 타임머신 실제 시작 시각(가상 하루 계산용, D-108) */
+  startedAt?: string | null;
   /** 타임머신: 시작 시점 종가가 없어 빠진 종목 id (D-085) */
   excludedStockIds?: string[];
 }
