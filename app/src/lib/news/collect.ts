@@ -3,7 +3,11 @@
  * D-076: 실패·타임아웃은 그 종목만 건너뛴다(재시도 없음). 시세 수집과 장애를 분리한다.
  * D-102: pubDate를 Asia/Seoul(UTC+9) 날짜로 변환해 수집 기준일과 같은 날 뉴스만 채택한다.
  *        기준일에 맞는 뉴스가 3건 미만이면 있는 만큼만 저장하고, pubDate가 없거나 파싱 불가한 항목은 제외한다.
+ * D-112: 수집 기준일은 시세 기준일(bas_dt / 지정 날짜)과 같다. 구글 뉴스 검색어에
+ *        after:(D-1) before:D를 붙여 그날 발행 기사를 요청하고, 응답의 pubDate(KST)==D인 항목만 타깃 날짜로 채택한다.
  */
+
+import { addDaysIso } from '@/lib/prices/collect';
 
 export interface NewsApiItem {
   rank: number;
@@ -77,8 +81,10 @@ export async function fetchStockNews(
   timeoutMs = 5000,
   targetKstDate: string = kstTodayDateKey(),
 ): Promise<NewsApiItem[]> {
-  // when:1d로 최근 1일 결과만 요청하고, 아래에서 KST 날짜로 한 번 더 거른다(D-102)
-  const q = encodeURIComponent(`${stockName} when:1d`);
+  // D-112: 구글 뉴스 검색 날짜 연산자(after/before)로 targetKstDate 하루 전~당일 범위를 요청한다.
+  // (실호출 검증: after:D-1 before:D → KST 기준 D 날짜 기사만 내려온다.) 아래에서 KST 날짜로 한 번 더 거른다(D-102).
+  const after = addDaysIso(targetKstDate, -1);
+  const q = encodeURIComponent(`${stockName} after:${after} before:${targetKstDate}`);
   const url = `https://news.google.com/rss/search?q=${q}&hl=ko&gl=KR&ceid=KR%3Ako`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);

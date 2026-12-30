@@ -85,6 +85,8 @@ export interface NewsItem {
   publisher: string;
   link: string;
   pubDate: string;
+  /** D-112: 실연동 뉴스의 기준일(stock_news.bas_dt). 시세 기준일과 같은 날만 표시한다. 목업 뉴스는 없음 */
+  baseDate?: string;
 }
 
 export interface Holding {

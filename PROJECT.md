@@ -1,6 +1,6 @@
 ---
 name: 개미대전 (Ape Wars)
-status: 구현·배포 완료 (FO·BO·API·Supabase·실서버 QA 2026-12-30, D-108~D-111 반영)
+status: 구현·배포 완료 (FO·BO·API·Supabase·실서버 QA 2026-12-30, D-108~D-112 반영)
 updated: 2026-12-30
 ---
 
@@ -45,7 +45,7 @@ updated: 2026-12-30
 - **푸터 비상구 EXIT 버튼(`D-099`):** FO 공통 하단 푸터(`FooterNotice.tsx`) **왼쪽**의 20×16 도트 비상구(`EXIT`, 초록 판·달리는 흰 사람·열린 문·금색 문고리) 버튼 → 클릭 시 `/admin/login` 이동 · 호버 시 3px 들림·반짝이 · `aria-label`/툴팁은 5개 국어 `footer.adminExit` · `/admin*`에서는 숨김 · 오른쪽에 `로딩`·`에러` 미리보기 버튼 2개 · DB 변경 없음
 - **BO 동적 연출(`D-100`):** `/admin/*`(로그인 화면 포함)에 `SeasonLayer` 사계절 자동 테마·마우스 물리·헤더 계절 배지(`자동/봄/여름/가을/겨울` 순환, FO와 설정 공유) · 경로별 `px-pop` 전환 · 대시보드 등 수치 `CountUp` 카운트업 · 상태 배지 `px-badge-glint` 미세 반짝임 · `px-btn` 3D 눌림·픽셀 커서 · **`/admin*`는 D-092대로 계속 무음(BGM·효과음 없음)** · DB 변경 없음
 - **받는 카드 하루 상한 폐지(`D-101`):** 한 참가자가 하루에 받는 카드 수 상한(기존 `D-053`의 3장)을 폐지해 무제한으로 한다 · 같은 효과 중복 차단·같은 상대 하루 1장 제한(엿보기 제외)·방패 판정은 그대로 유지 · 같은 상대 제한 기본(1장)이면 정원 6명에서 하루 5장까지 받을 수 있고, 상대 제한을 늘리면 그만큼 더 받음 · 집중 공격(다굴) 완화 검토는 `docs/proposals/카드-집중공격-밸런스.md`(초안, 미확정) · **DB 변경 있음:** `20261230_d101_remove_receive_cap.sql`이 `use_card_core`에서 수신 상한 검사만 제거
-- **뉴스 당일 필터(`D-102`):** 구글 뉴스 RSS `pubDate` KST 날짜 = 수집 기준일(`bas_dt`) 뉴스만 채택(3건 미만이면 있는 만큼, 없거나 파싱 불가 제외) · 기존 불일치 뉴스 삭제 SQL(`20261230_d102_cleanup_stock_news.sql`) · DB 구조 변경 없음
+- **뉴스 당일 필터(`D-102`)·기준일 동기화(`D-112`):** 구글 뉴스 RSS `pubDate` KST 날짜 = 수집 기준일(`bas_dt`) 뉴스만 채택(3건 미만이면 있는 만큼, 없거나 파싱 불가 제외) · 수집 기준일 `bas_dt` = 그 배치에서 수집한 시세 기준일(지정 날짜 배치는 지정 날짜), 검색어 `after:(D-1) before:D` · FO 화면도 표시 중인 시세 기준일과 같은 날 뉴스만 표시 · 기존 불일치 뉴스 삭제 SQL(`20261230_d102_cleanup_stock_news.sql`) · DB 구조 변경 없음
 - **일반 리그 시작일 = 오늘 허용(`D-103`):** `create_league`·`update_league`를 `v_start < v_today`로 완화 · 단 `join_league`·`update_league`·`delete_my_league`·`add_my_bots`의 `v_today >= start_date` 제약은 유지(시작일 당일은 참여·수정·삭제·봇 추가 불가) · 화면 시작일 min=오늘·기본 내일·오류 문구 분리 · 마이그레이션 `20261230_d103_allow_today_start.sql`
 - **방장 시작 전 방 삭제(`D-104`):** 방장 본인·`scheduled` 리그만 `delete_my_league`로 삭제(수정 화면 확인 모달, cascade) · `20261230_d104_owner_delete_league.sql`
 - **6칸 참가 슬롯 그리드(`D-105`):** 시작 전 리그 상세 좌측 6칸(나 1 + 봇/빈 자리 5) · 봇 `BOT`·`대기중`, 빈 자리 `＋` · DB 변경 없음
@@ -55,7 +55,7 @@ updated: 2026-12-30
 - **복구 코드(`D-068·D-069·D-078`):** 1대만 유지(새 기기 연결 시 이전 기기 자동 로그아웃), 첫 발급 저장 확인 필수, `F25` 삭제, CAPTCHA 제외(D-074)
 - **디자인·다국어(`D-081·D-082`):** 16비트 도트 그래픽 게임 스타일(크림·네이비·골드 팔레트) · 5개 국어(`ko/en/zh/ja/es`) 언어 변경 버튼, 고정 UI JSON 번역(DB 오류는 i18n 키로 반환)
 
-## D-108~D-111 반영 (2026-12-30 구현·배포·실서버 검증)
+## D-108~D-112 반영 (2026-12-30 구현·배포·실서버 검증)
 
 - **D-108 카드 턴제 마감·일괄 정산 + 타임머신 Ready:** 공격 카드는 사용 시 예약만 저장하고 카드 하루 마감 뒤 정산한다. 일반 리그 15:00 선택·사용 마감 → 16:00 정산(크론 `/api/cron/settle-cards`), 타임머신은 하루 1/3 선택·사용 + 2/3 효과·매매, 봇 제외 사람 전원이 매매까지 마치면 `Ready`로 다음 가상일. DB `tm_ready`·`card_settlements` 추가, `use_card_pending`·`settle_cards`·`settle_due_cards`·`tm_ready(_status)`·`card_use_deadline`·`card_day_deadline` 신설, `pick_cards`·`bot_cards`·`place_order_core`·`advance_tm` 교체(`20261230_d108_turn_based_cards.sql`).
 - **D-109 지정 날짜 배치·중복 스킵:** `/api/cron/sync-prices?date=YYYY-MM-DD` + BO `/admin/stocks` 기준일 실행 버튼. 이미 적재된 날짜는 `skipped_duplicate`, 없는 날짜는 `no_new_data`, 형식 오류 `400 bad_date`. `apply_daily_stock_prices(date)`로 현재가 동기화(기존 `stocks` upsert NOT NULL 오류 수정). 마이그레이션 2개.

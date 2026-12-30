@@ -11,6 +11,7 @@ import { fetchStockNews, mapLimit } from '@/lib/news/collect';
  * 시세·뉴스 배치 본체 (서버 전용).
  * - date = null: 매일 14:00 KST 정규 배치(봇·지표·정리 6단계)
  * - date = YYYY-MM-DD: D-109 지정 기준일 수동 배치(시세·뉴스만, 이미 적재된 날짜는 중복 적재 없이 스킵)
+ * D-112: 뉴스 수집 기준일은 KST 오늘이 아니라 수집된 시세 기준일(bas_dt, 지정 날짜 배치에서는 date)이다.
  */
 
 export type SyncStatus = 'success' | 'no_new_data' | 'error' | 'skipped_duplicate';
@@ -185,14 +186,11 @@ async function runManualDate(date: string): Promise<SyncResult> {
   }
   steps.prices = priceStep;
 
-  // 2) 뉴스: 구글 뉴스 RSS는 최근 기사만 주므로 기준일이 오늘(KST)일 때만 수집한다(D-102와 같은 당일 규칙)
+  // 2) 뉴스: D-112 — 뉴스 기준일은 지정 날짜(date) 자체다. 시세를 중복 날짜로 스킵했더라도
+  //    그 날짜 뉴스가 0건(또는 일부 종목만)이면 뉴스만 보완한다(시세 중복 스킵 규칙은 그대로).
   const newsStep: StepResult = { ok: true, date, saved: 0, failed: 0 };
   try {
-    const today = kstTodayIso();
-    if (date !== today) {
-      newsStep.skipped = 'not_today';
-      parts.push(`${date}: 뉴스는 오늘(KST ${today}) 기준일에서만 수집해요`);
-    } else {
+    {
       const { data: stockRows, error: stockErr } = await sb.from('stocks').select('id,name').limit(1000);
       if (stockErr) throw new Error(stockErr.message);
       const stocks = (stockRows ?? []) as Array<{ id: string; name: string }>;
@@ -205,6 +203,10 @@ async function runManualDate(date: string): Promise<SyncResult> {
       const already = new Set(((existingNews ?? []) as Array<{ stock_id: string }>).map((r) => r.stock_id));
       const targets = stocks.filter((s) => !already.has(s.id));
 
+      if (targets.length === 0 && stocks.length > 0) {
+        newsStep.skipped = 'already_loaded';
+        parts.push(`${date}: 뉴스는 이미 적재돼 있어요(${already.size}종목)`);
+      } else {
       const startedAt = Date.now();
       const budgetMs = 30_000;
       const newsRows: Array<{
@@ -251,6 +253,7 @@ async function runManualDate(date: string): Promise<SyncResult> {
       newsStep.saved = newsSaved;
       newsStep.failed = newsFailed;
       parts.push(`뉴스 ${newsSaved}건 저장${newsFailed > 0 ? ` (실패·건너뜀 ${newsFailed}종목)` : ''}`);
+      }
     }
   } catch (e) {
     newsFailed += 1;
@@ -498,9 +501,26 @@ async function runDaily(): Promise<SyncResult> {
   let newsFailed = 0;
   const newsStep: StepResult = { ok: true, saved: 0, failed: 0 };
   try {
+    // D-112: 뉴스 기준일 = 이번 배치에서 수집한 시세 기준일(basDtIso). 시세 호출이 실패했으면
+    // stock_prices의 최신 기준일을 쓴다. 기준일이 없으면 엉뚱한 날짜에 붙이지 않도록 건너뛴다.
+    let priceNewsDay: string | null = basDtIso;
+    if (!priceNewsDay) {
+      const { data: latestPrice } = await sb
+        .from('stock_prices')
+        .select('bas_dt')
+        .order('bas_dt', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      priceNewsDay = (latestPrice as { bas_dt?: string } | null)?.bas_dt ?? null;
+    }
+    const newsDay = priceNewsDay;
+    if (!newsDay) {
+      newsStep.skipped = 'no_price_date';
+      parts.push('뉴스 수집 건너뜀: 시세 기준일이 없어요');
+    } else {
+    newsStep.basDt = newsDay;
     const { data: stockRows } = await sb.from('stocks').select('id,name').limit(1000);
     const stocks = (stockRows ?? []) as Array<{ id: string; name: string }>;
-    const newsDay = kstTodayIso();
 
     const { data: existingNews } = await sb
       .from('stock_news')
@@ -529,8 +549,8 @@ async function runDaily(): Promise<SyncResult> {
         skippedByBudget += 1;
         return;
       }
-      // D-102: pubDate(KST)가 수집 기준일(newsDay)과 같은 뉴스만 상위 3개까지 채택한다.
-      // 당일 뉴스가 3건 미만이면 있는 만큼만 저장한다(오래된 뉴스로 채우지 않음).
+      // D-102·D-112: pubDate(KST)가 수집 기준일(시세 기준일 newsDay)과 같은 뉴스만 상위 3개까지 채택한다.
+      // 해당 날짜 뉴스가 3건 미만이면 있는 만큼만 저장한다(오래된 뉴스로 채우지 않음).
       const items = await fetchStockNews(s.name, 5000, newsDay);
       if (items.length === 0) {
         newsFailed += 1;
@@ -562,6 +582,7 @@ async function runDaily(): Promise<SyncResult> {
     );
     newsStep.saved = newsSaved;
     newsStep.failed = newsFailed;
+    }
   } catch (e) {
     newsFailed += 1;
     parts.push(`뉴스 수집 실패: ${errMessage(e)}`);

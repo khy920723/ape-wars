@@ -138,8 +138,9 @@ export default function TradePage() {
       ? t('trade.suspendedMsg')
       : null;
 
+  // D-112: 표시 중인 시세 기준일(stock.baseDate)과 같은 날짜의 뉴스만 보여 준다.
   const news = state.news
-    .filter((n) => n.stockId === stock.id)
+    .filter((n) => n.stockId === stock.id && (!n.baseDate || n.baseDate === stock.baseDate))
     .sort((a, b) => a.rank - b.rank)
     .slice(0, 3);
 
@@ -512,6 +513,9 @@ export default function TradePage() {
             📰 {t('trade.newsTitle')}
           </h2>
           <span className="pixel-badge pixel-badge-cream">{stock.name}</span>
+          {isLive && stock.baseDate && (
+            <span className="pixel-badge pixel-badge-cream text-[10px]">{stock.baseDate}</span>
+          )}
           <span className="pixel-badge pixel-badge-gold text-[10px]">
             {isLive ? t('data.live') : t('trade.newsMock')}
           </span>

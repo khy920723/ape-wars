@@ -295,15 +295,11 @@ export async function fetchRecentPrices(sb: SupabaseClient): Promise<StockPriceR
   return data as StockPriceRow[];
 }
 
-/** 가장 최근 기준일의 종목 뉴스(상위 3개씩) */
-export async function fetchLatestNews(sb: SupabaseClient): Promise<StockNewsRow[]> {
-  const latest = await sb
-    .from('stock_news')
-    .select('bas_dt')
-    .order('bas_dt', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  const basDt = (latest.data as { bas_dt?: string } | null)?.bas_dt;
+/**
+ * 지정한 기준일(basDt)의 종목 뉴스(상위 3개씩).
+ * D-112: stock_news의 최신 날짜가 아니라 화면에 표시 중인 시세 기준일과 같은 날짜만 읽는다.
+ */
+export async function fetchLatestNews(sb: SupabaseClient, basDt: string): Promise<StockNewsRow[]> {
   if (!basDt) return [];
   const { data, error } = await sb
     .from('stock_news')

@@ -444,11 +444,10 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
       let allowCreation = prev.admin.allowLeagueCreation;
 
       if (opts.catalog) {
-        const [themeRows, stockRows, priceRows, newsRows, cardRows, settings] = await Promise.all([
+        const [themeRows, stockRows, priceRows, cardRows, settings] = await Promise.all([
           db.fetchThemes(sb),
           db.fetchStocks(sb),
           db.fetchRecentPrices(sb),
-          db.fetchLatestNews(sb),
           db.fetchCardTypes(sb),
           db.fetchAppSettings(sb),
         ]);
@@ -464,6 +463,10 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
           if (!cur) latestByStock.set(p.stock_id, p);
           else if (!prevByStock.has(p.stock_id)) prevByStock.set(p.stock_id, p);
         }
+
+        // D-112: 뉴스는 표시 중인 시세 기준일(latestPriceDate)과 같은 날짜의 stock_news만 읽는다.
+        // 그 날짜 뉴스가 없으면 빈 배열 → 화면은 "관련 뉴스가 없어요" 안내를 보여 준다.
+        const newsRows = latestPriceDate ? await db.fetchLatestNews(sb, latestPriceDate) : [];
 
         stocks = stockRows.map((s) => {
           const ownLatest = latestByStock.get(s.id);
@@ -500,23 +503,27 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
           };
         });
 
-        // 뉴스 제목 "헤드라인 - 언론사" 분리
-        news = newsRows.map((n) => {
-          const raw = n.title ?? '';
-          const idx = raw.lastIndexOf(' - ');
-          const title = idx > 0 ? raw.slice(0, idx) : raw;
-          const publisher = idx > 0 ? raw.slice(idx + 3) : '';
-          return {
-            id: `news-${n.stock_id}-${n.rank}`,
-            stockId: n.stock_id,
-            rank: n.rank,
-            title,
-            publisher,
-            link: n.link,
-            // D-102: 표시 날짜도 KST 기준 날짜로 맞춘다(UTC pub_date를 그대로 자르면 하루 전으로 보임)
-            pubDate: kstDateOf(n.pub_date, n.bas_dt),
-          };
-        });
+        // 뉴스 제목 "헤드라인 - 언론사" 분리 (D-112: 최신 시세 기준일과 같은 bas_dt 행만 저장)
+        news = newsRows
+          .filter((n) => n.bas_dt === latestPriceDate)
+          .map((n) => {
+            const raw = n.title ?? '';
+            const idx = raw.lastIndexOf(' - ');
+            const title = idx > 0 ? raw.slice(0, idx) : raw;
+            const publisher = idx > 0 ? raw.slice(idx + 3) : '';
+            return {
+              id: `news-${n.stock_id}-${n.rank}`,
+              stockId: n.stock_id,
+              rank: n.rank,
+              title,
+              publisher,
+              link: n.link,
+              // D-102: 표시 날짜도 KST 기준 날짜로 맞춘다(UTC pub_date를 그대로 자르면 하루 전으로 보임)
+              pubDate: kstDateOf(n.pub_date, n.bas_dt),
+              // D-112: 화면 필터가 시세 기준일과 뉴스 기준일을 직접 대조할 수 있게 기준일을 남긴다.
+              baseDate: n.bas_dt,
+            };
+          });
 
         themes = themeRows.map((t) => ({
           id: t.id,
