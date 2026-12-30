@@ -1,6 +1,6 @@
 ---
 name: 개미대전 (Ape Wars)
-status: 구현·배포 완료 (FO·BO·API·Supabase·실서버 QA 2026-12-30, D-108~D-113 반영)
+status: 구현·배포 완료 (FO·BO·API·Supabase·실서버 QA 2026-12-30, D-108~D-115 반영)
 updated: 2026-12-30
 ---
 
@@ -11,13 +11,13 @@ updated: 2026-12-30
 ## 폴더 구조 (`이벤트` 패턴 준용)
 
 - `PROJECT.md` — 프로젝트 개요, 현재 상태, 확정 기준 요약 (이 파일)
-- `docs/` — 기획·설계·의사결정·점검 문서 (2026-12-30 `D-001~D-114` 전부 반영 완료)
+- `docs/` — 기획·설계·의사결정·점검 문서 (2026-12-30 `D-001~D-115` 전부 반영 완료)
   - `01_PRD.md` — 요구사항(FO·BO·배치·카드·타임머신·봇·뉴스·초대 링크·디자인·다국어)
   - `02_유저플로우.md` — 참가자·리그장·BO·배치·카드·타임머신·공유·복구 코드·수명 주기·봇 흐름
   - `03_기술설계.md` — Next.js·Supabase·Vercel·API·DB·RLS·SQL·보안·디자인·다국어·§18 최종 확정 요약
   - `04_카드대결명세.md` — 카드 규칙, 30명(구 가정)/6명 2,000판 모의 플레이 점검
   - `05_봇참가자명세.md` — 봇 성향·매매·카드·데이터 모델 (모든 결정 확정)
-  - `06_의사결정기록.md` — `D-001 ~ D-114` 의사결정 로그(확정 104·대체됨 10, 열린 질문 0건)
+  - `06_의사결정기록.md` — `D-001 ~ D-115` 의사결정 로그(확정 105·대체됨 10, 열린 질문 0건)
   - `07_테이블정의서.md` — `03_기술설계.md` 기준 테이블 24개·뷰 2개·DB 함수(RPC) 56개의 컬럼·타입·키/제약·RLS 정의
   - `08_데이터정의서.md` — 용어·코드/상태값·단위·계산식·외부 데이터 매핑·개인정보/보관 주기·5개 국어(i18n) 범위
   - `09_공통코드정의서.md` — 공통코드 14그룹·69코드
@@ -30,11 +30,11 @@ updated: 2026-12-30
   - `i18n/` — 5개 국어(`ko/en/zh/ja/es.json`) 사전 사본(480키, 앱 사전과 바이트 동일 — 2026-12-30)
 - `app/` — Next.js(App Router·TypeScript) 구현 코드: `src/`(FO·BO·API·컴포넌트·i18n), `supabase/schema.sql`·`migrations/`(D-101~D-110·D-113 + 교착 수정 등 12개). 2026-12-30 마무리 배치로 크론을 연결하고(현재 8단계: 봇 합류·봇 매매·시세·뉴스·카드 정산·자동 마감·일별 지표·만료 정리) 결과 공유 카드 API(`/api/share/[leagueId]`)·타임머신 `history` 라우트를 붙였다(`03` §31). D-113에서 대기 방 봇 추가·제외(`add_my_bots`·`remove_my_bot`)와 `join_league` 정원 보정을 넣었다(`03` §34)
 
-## 확정 기술 · 핵심 기준 (`2026-12-30`, `D-054 ~ D-114`)
+## 확정 기술 · 핵심 기준 (`2026-12-30`, `D-054 ~ D-115`)
 
 - **스택:** Next.js(App Router·TypeScript) + Supabase(PostgreSQL·익명 로그인·RLS, 서울 `ap-northeast-2`) + Vercel Hobby(`icn1`, 크론 2개: `14:00 KST` 시세·뉴스·카드 정산·자동 마감 배치(`/api/cron/sync-prices`) + `16:00 KST` 카드 일괄 정산(`/api/cron/settle-cards`))
 - **외부 데이터:** 금융위원회_주식시세정보 `V3` (실호출 검증 완료, 일 1회 호출) · 구글 뉴스 RSS(종목명 상위 3개, 일반 리그 표시 전용, 봇 미사용, 시세 배치와 장애 분리, D-076·D-080)
-- **BO 최종 5기능(`D-061·D-077·D-083·D-084`):** ① 운영 대시보드(현재 남은 방 기준) ② 방 강제 중지 및 삭제(강제 중지된 방만 삭제 가능 + 사유 필수) ③ 방 생성 금지 토글(`app_settings.allow_league_creation`) ④ 거래정지 토글(`stocks.is_suspended`) ⑤ 카드 확률 설정 `B12`(카드별 ON/OFF, 켜진 카드 확률 총합 100%일 때만 저장). `'지금 수집'`·`B10`·외부 알림 제외. 관리자 로그인은 세션 쿠키(D-062), 어드민 세션은 게임 참여 불가(D-065·D-087). 실연동 BO 대시보드는 `GET /api/admin/dashboard`(세션 쿠키 검증·service role)로 `admin_dashboard(p_range)`·최근 `admin_actions`·전체 리그 목록·수집 기록을 표시한다(`03` §32)
+- **BO 최종 5기능(`D-061·D-077·D-083·D-084`):** ① 운영 대시보드(현재 남은 방 기준) ② 방 강제 중지 및 삭제(강제 중지된 방만 삭제 가능 + 사유 필수) ③ 방 생성 금지 토글(`app_settings.allow_league_creation`) ④ 거래정지 토글(`stocks.is_suspended`) ⑤ 카드 확률 설정 `B12`(카드별 ON/OFF, 켜진 카드 확률 총합 100%일 때만 저장). `'지금 수집'`·`B10`·외부 알림 제외. 관리자 로그인은 세션 쿠키 30분 자동 만료(D-062·D-115, `Max-Age=1800` + 서버 `loggedInAt` 30분 검증, 만료 시 401·`Max-Age=0` 쿠키 정리·`/admin/login` 이동), 어드민 세션은 게임 참여 불가(D-065·D-087). 실연동 BO 대시보드는 `GET /api/admin/dashboard`(세션 쿠키 검증·service role)로 `admin_dashboard(p_range)`·최근 `admin_actions`·전체 리그 목록·수집 기록을 표시한다(`03` §32)
 - **데이터 보관(`D-070~D-073·D-076·D-086`):** `stock_prices`·`stock_news` 영구 보관, `league_archive`(익명 집계) 미보관·전부 삭제, 빈 계정 7일 뒤 삭제, 미시작 방은 참가자·봇 여부 관계없이 생성일로부터 7일 뒤 삭제
 - **초대 링크(`D-093`):** `/join/[code]` 원클릭 입장 라우트(기존 8자리 초대 코드 입력 유지) · 리그 상세 `초대 코드 복사`·`초대 링크 복사`(`/join/<코드>`) · 닉네임이 없으면 `/join/[code]` 화면에서 닉네임 입력 뒤 바로 리그 참여·`/leagues/[id]` 이동, 있으면 리그 확인 후 이동 · 만료·무효·정원 초과·방 개수 한도(2개) 초과·시작·마감 리그는 안내와 홈 이동 버튼 · DB 변경 없음(`leagues.invite_code` 그대로)
 - **방 개수 한도(`D-094`):** 유저 1명당 진행 중(`active`)·대기 중(`scheduled`) 방을 방장·참가 합산 최대 2개(마감 `closed` 제외) · 초과 시 `create_league`·`join_league`에서 `err.db.max_active_leagues` 반환(안내: "참여 가능한 방은 최대 2개예요. 마감된 뒤 다시 만들어 주세요.") · `users` 행 `for update` 잠금(또는 같은 트랜잭션 카운트 검증)으로 동시 우회 차단 · DB 스키마 변경 없음(`league_members` + `leagues` 파생 상태)
@@ -55,7 +55,7 @@ updated: 2026-12-30
 - **복구 코드(`D-068·D-069·D-078`):** 1대만 유지(새 기기 연결 시 이전 기기 자동 로그아웃), 첫 발급 저장 확인 필수, `F25` 삭제, CAPTCHA 제외(D-074)
 - **디자인·다국어(`D-081·D-082`):** 16비트 도트 그래픽 게임 스타일(크림·네이비·골드 팔레트) · 5개 국어(`ko/en/zh/ja/es`) 언어 변경 버튼, 고정 UI JSON 번역(DB 오류는 i18n 키로 반환)
 
-## D-108~D-114 반영 (2026-12-30 구현·배포·실서버 검증)
+## D-108~D-115 반영 (2026-12-30 구현·배포·실서버 검증)
 
 - **D-108 카드 턴제 마감·일괄 정산 + 타임머신 Ready:** 공격 카드는 사용 시 예약만 저장하고 카드 하루 마감 뒤 정산한다. 일반 리그 15:00 선택·사용 마감 → 16:00 정산(크론 `/api/cron/settle-cards`), 타임머신은 하루 1/3 선택·사용 + 2/3 효과·매매, 봇 제외 사람 전원이 매매까지 마치면 `Ready`로 다음 가상일. DB `tm_ready`·`card_settlements` 추가, `use_card_pending`·`settle_cards`·`settle_due_cards`·`tm_ready(_status)`·`card_use_deadline`·`card_day_deadline` 신설, `pick_cards`·`bot_cards`·`place_order_core`·`advance_tm` 교체(`20261230_d108_turn_based_cards.sql`).
 - **D-109 지정 날짜 배치·중복 스킵:** `/api/cron/sync-prices?date=YYYY-MM-DD` + BO `/admin/stocks` 기준일 실행 버튼. 이미 적재된 날짜는 `skipped_duplicate`, 없는 날짜는 `no_new_data`, 형식 오류 `400 bad_date`. `apply_daily_stock_prices(date)`로 현재가 동기화(기존 `stocks` upsert NOT NULL 오류 수정). 마이그레이션 2개.
@@ -66,3 +66,5 @@ updated: 2026-12-30
 - **D-114 대기 방 중복 봇 버튼 제거·슬롯 클릭 통일:** 시작 전 대기 방 슬롯 그리드 아래의 별도 `봇 추가`·`남은 자리 채우기` 버튼 2개를 제거하고 빈 자리 슬롯 `＋ 봇 추가` 클릭(1명씩)만 남겼다. `add_my_bots` RPC의 `p_count` 다중 추가 인자와 `addBots(leagueId, count)` 래퍼·MockProvider `count` 인자는 유지(DB 변경·마이그레이션 없음). i18n `league.botFillAll` 삭제(5개 국어 480키, `app/src/i18n`·`assets/i18n` 바이트 동일). `docs/05`·`06`·`07`·`08`·`10_QA체크리스트.md`·`README.md`·`PROJECT.md` 동기화.
 - **검증:** 실서버 400/401/`skipped_duplicate`/실제 215행 적재·현재가 이동, 자동 마감 1리그(`final_return` 0.00) 후 임시 리그 삭제, 공유 카드 PNG 1080×1920(68,996 bytes) 저장, 예약→정산→효과 적용·Ready 다음 가상일 전환, 정산 API 멱등, D-112 뉴스 553건 적재·FO 날짜 일치, D-113 대기 방 슬롯·봇 추가 2명·1명 제거·남은 1명/빈자리 4칸 확인 후 임시 리그 삭제. 자세한 표는 `docs/10_QA체크리스트.md` 부록 D·E·F.
 - **D-114 검증:** `npm run build` 오류 0건, `.next/static` 번들 시크릿 0건, 5개 국어 480키·`app/src/i18n`↔`assets/i18n` 바이트 동일. 실서버 대기 방에서 별도 `봇 추가`·`남은 자리 채우기` 버튼 미노출, 빈 자리 슬롯 `＋ 봇 추가`로 봇 추가·`× 봇 제거` 동작 확인 후 임시 리그 삭제(자세한 표는 `docs/10_QA체크리스트.md` 부록 G).
+- **D-115 BO 어드민 세션 30분 자동 만료:** `lib/admin/session.ts`에 `ADMIN_SESSION_MAX_AGE_MS = 30 * 60 * 1000`·`ADMIN_SESSION_MAX_AGE_SEC = 1800`·`ADMIN_SESSION_CLOCK_SKEW_MS = 60 * 1000`을 두고 `verifyAdminSessionToken`이 `loggedInAt`을 파싱해 1분 넘게 미래이거나 30분을 넘긴 세션을 `null`로 거부한다. `POST /api/admin/login` 쿠키에 `Max-Age=1800`을 붙이고, `session`·`dashboard`·`actions`·`sync` 라우트는 401과 함께 `Max-Age=0`으로 만료 쿠키를 지운다. 실연동 `live.ts`는 관리자 API 401·30초 주기/탭 복귀 세션 재확인에서 만료를 감지하면 `adminSession`을 비워 `/admin/login`으로 이동하고 "세션이 만료되었어요. 다시 로그인해 주세요." 안내를 보여 준다(로그인 화면 도움말·목업 세션 복원 검사도 30분 기준, DB 변경 없음).
+- **D-115 검증:** 로컬 단위 테스트(29분 유효·31분 만료·미래 2분 거부·위조 서명 거부)와 실서버 로그인 `Set-Cookie`(`Max-Age=1800`·`HttpOnly`·`Secure`·`SameSite=lax`)·만료 쿠키 401·`Max-Age=0` 확인. 자세한 표는 `docs/10_QA체크리스트.md` 부록 H.
