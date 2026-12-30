@@ -91,7 +91,8 @@
 - [x] **2단계:** Supabase 스키마·RLS·RPC 연동 (schema.sql + migrations D-101~D-107 적용)
 - [x] **3단계:** Vercel 배포(`https://ape-wars.vercel.app`, `icn1`)·하루 1회 크론(`/api/cron/sync-prices`, `0 5 * * *`)·BO API·실서버 QA 완료
 - [x] **4단계(마무리 배치):** 크론 6단계 연결(봇 합류·봇 매매·시세·뉴스·일별 지표·만료 정리) · `/api/share/[leagueId]` 결과 공유 카드 API · `/api/leagues/[id]/history` · i18n 정리·사본 동기화 (`03` §31)
-- [ ] 남은 것: `D-095` 과거 종가 백필(2020-01-02 ~ 2026-12-28), 공유 카드 FO 화면 버튼·미리보기 연결, BO 내부 실조작 QA, 최종 수동 배치 실데이터 1회 테스트
+- [x] **5단계(통합테스트 QA 2회):** BO 대시보드 실연동(`GET /api/admin/dashboard` — `admin_dashboard` RPC·최근 `admin_actions`·전체 리그 목록·수집 기록 표시) · 타임머신 `draw_cards` 교착 수정(`leagues` `FOR SHARE`, `20261230_fix_draw_cards_lock.sql`) · 실데이터 공유 카드 PNG 확인 · QA 2회 루프 완주 (`03` §32, `10_QA체크리스트.md` 부록 C)
+- [ ] 남은 것: 공유 카드 FO 화면 버튼·미리보기 연결, 최종 수동 배치 실데이터 1회 테스트(`14:00 KST` 크론 확인)
 
 ---
 
