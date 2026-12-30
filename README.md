@@ -6,13 +6,6 @@
 
 ---
 
-## 주요 화면 시안 (16비트 도트 그래픽)
-
-![리그 상세 · 수익률 랭킹 · 오늘의 카드](assets/mockups/05-pixel-web-league-ranking-cards.png)
-![종목 · 주문 · 관련 뉴스 상위 3개](assets/mockups/06-pixel-web-stock-order-news.png)
-
----
-
 ## 핵심 기능 및 실행 영역
 
 ![개미대전 3대 실행 영역 연결 순서](assets/mockups/13-3-platforms-flow.png)
