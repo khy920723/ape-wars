@@ -393,8 +393,6 @@ declare
   v_ready integer := 0;
   v_all_done boolean := false;
   v_advanced boolean := false;
-  v_elapsed numeric;
-  v_day_start timestamptz;
   v_next_base timestamptz;
 begin
   if v_uid is null then
@@ -480,10 +478,8 @@ begin
       update leagues l set closed_at = now(), closed_reason = 'auto' where l.id = v_l.id;
       v_advanced := true;
     else
-      -- 지난 가상일에 실제로 쓴 시간만큼 다음 가상일을 앞당겨 시작한다(기다림 없이 이어서)
-      v_day_start := v_l.started_at + make_interval(mins => (v_seq - 1) * v_l.tm_day_minutes);
-      v_elapsed := extract(epoch from (now() - v_day_start));
-      v_next_base := v_day_start + make_interval(secs => least(v_elapsed, v_l.tm_day_minutes * 60));
+      -- 다음 가상일이 '지금' 시작하도록 시작 시각을 옮긴다(새 하루는 전체 길이를 그대로 쓴다)
+      v_next_base := now() - make_interval(secs => v_seq * v_l.tm_day_minutes * 60);
       update leagues l set started_at = v_next_base where l.id = v_l.id;
       perform advance_tm(v_l.id);
       v_advanced := true;
