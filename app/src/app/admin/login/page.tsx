@@ -12,6 +12,7 @@ export default function AdminLoginPage() {
   const [password, setPassword] = useState('');
   const [actor, setActor] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
   const [blockedUntil, setBlockedUntil] = useState<number | null>(null);
   const [nowTick, setNowTick] = useState(0);
@@ -20,6 +21,18 @@ export default function AdminLoginPage() {
   useEffect(() => {
     if (adminReady && adminSession) router.replace('/admin');
   }, [adminReady, adminSession, router]);
+
+  // D-115: 30분 만료(401)로 이 화면에 오면 한 번만 재로그인 안내를 보여 준다
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem('apewars.admin_expired') === '1') {
+        sessionStorage.removeItem('apewars.admin_expired');
+        setNotice('세션이 만료되었어요. 다시 로그인해 주세요.');
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
 
   useEffect(() => {
     if (!blockedUntil) return undefined;
@@ -31,6 +44,7 @@ export default function AdminLoginPage() {
     e.preventDefault();
     if (busy) return;
     setError(null);
+    setNotice(null);
     setBusy(true);
     try {
       const res = await adminLogin(password, actor);
@@ -96,6 +110,15 @@ export default function AdminLoginPage() {
           />
         </div>
 
+        {notice && (
+          <div
+            role="status"
+            className="border-2 border-[#B99A5B] bg-[#FDF1D7] px-3 py-2 text-sm font-bold text-navy"
+          >
+            {notice}
+          </div>
+        )}
+
         {error && (
           <div className="border-2 border-up bg-[#FFE9E8] px-3 py-2 text-sm font-bold text-up">
             {error}
@@ -121,7 +144,7 @@ export default function AdminLoginPage() {
               · 실연동 서버의 관리자 비밀번호 설정값으로 로그인해요.
             </div>
           )}
-          <div>· 세션 쿠키로 브라우저를 닫을 때까지 유지됩니다(D-062).</div>
+          <div>· 로그인 후 30분이 지나면 자동으로 로그아웃됩니다(D-062·D-115).</div>
           <div>· 5회 연속 실패하면 15분 동안 막힙니다(S6).</div>
           <div>· 어드민 세션은 게임에 참여할 수 없습니다(D-065·D-087).</div>
         </div>

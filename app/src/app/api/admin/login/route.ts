@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseServiceClient, isServerSupabaseConfigured } from '@/lib/supabase/server';
 import {
   ADMIN_COOKIE,
+  ADMIN_COOKIE_BASE_OPTIONS,
   ADMIN_LOGIN_BLOCK_MINUTES,
   ADMIN_LOGIN_MAX_FAIL,
+  ADMIN_SESSION_MAX_AGE_SEC,
   createAdminSessionToken,
   safeEqualString,
 } from '@/lib/admin/session';
@@ -106,7 +108,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // 성공: 실패 기록 초기화 + 서명된 세션 쿠키(만료 시각 없음, D-062)
+  // 성공: 실패 기록 초기화 + 서명된 세션 쿠키(30분 만료, D-062·D-115)
   await sb.from('admin_login_attempts').upsert({
     ip,
     fail_count: 0,
@@ -128,11 +130,9 @@ export async function POST(req: NextRequest) {
   }
   const res = NextResponse.json({ ok: true, session });
   res.cookies.set(ADMIN_COOKIE, token, {
-    httpOnly: true,
-    secure: true,
-    sameSite: 'lax',
-    path: '/',
-    // maxAge/expires 없음 → 브라우저를 닫으면 만료되는 세션 쿠키(D-062)
+    ...ADMIN_COOKIE_BASE_OPTIONS,
+    // D-115: 30분(1,800초) 뒤 브라우저에서도 쿠키가 자동 만료된다(서버도 loggedInAt 30분 검증)
+    maxAge: ADMIN_SESSION_MAX_AGE_SEC,
   });
   return res;
 }

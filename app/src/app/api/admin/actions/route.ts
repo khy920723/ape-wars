@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ADMIN_COOKIE, verifyAdminSessionToken } from '@/lib/admin/session';
+import { adminUnauthorizedResponse } from '@/lib/admin/http';
 import { getSupabaseServiceClient, isServerSupabaseConfigured } from '@/lib/supabase/server';
 import { parseDbError } from '@/lib/supabase/db';
 
@@ -14,7 +15,8 @@ function errKey(code: string | null, fallback = 'failed'): string {
 export async function POST(req: NextRequest) {
   const session = verifyAdminSessionToken(req.cookies.get(ADMIN_COOKIE)?.value);
   if (!session) {
-    return NextResponse.json({ ok: false, error: 'unauthorized' }, { status: 401 });
+    // D-115: 쿠키 없음·30분 만료·위조 → 401 + Max-Age=0 만료 쿠키 정리
+    return adminUnauthorizedResponse();
   }
   if (!isServerSupabaseConfigured()) {
     return NextResponse.json({ ok: false, error: 'not_configured' }, { status: 503 });

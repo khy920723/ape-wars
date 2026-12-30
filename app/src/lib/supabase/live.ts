@@ -321,6 +321,9 @@ function buildHoldings(orders: Order[]): Member['holdings'] {
   return Array.from(map.entries()).map(([stockId, h]) => ({ stockId, ...h }));
 }
 
+/** D-115: 관리자 세션 만료로 로그인 화면에 왔을 때 한 번 보여 줄 안내 플래그(sessionStorage) */
+export const ADMIN_EXPIRED_KEY = 'apewars.admin_expired';
+
 /* ------------------------------------------------------------------ */
 /* 훅                                                                  */
 /* ------------------------------------------------------------------ */
@@ -340,6 +343,24 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
   const [adminDashboard, setAdminDashboard] = useState<AdminDashboardData | null>(null);
   const adminRangeRef = useRef<AdminRange>('today');
   const adminDashSeqRef = useRef(0);
+  const adminSessionRef = useRef<AdminSession | null>(null);
+  useEffect(() => {
+    adminSessionRef.current = adminSession;
+  }, [adminSession]);
+  // D-115: 관리자 세션 만료(401) → 세션을 비우고 만료 안내 플래그를 남긴다(admin/layout.tsx가 /admin/login으로 이동)
+  const expireAdminSession = useCallback(() => {
+    const had = adminSessionRef.current != null;
+    adminDashSeqRef.current += 1;
+    setAdminDashboard(null);
+    setAdminSession(null);
+    if (had) {
+      try {
+        sessionStorage.setItem(ADMIN_EXPIRED_KEY, '1');
+      } catch {
+        // ignore
+      }
+    }
+  }, []);
   const [liveError, setLiveError] = useState<string | null>(null);
   const sbRef = useRef<SupabaseClient | null>(null);
   const ensuredRef = useRef<Set<string>>(new Set());
@@ -846,6 +867,7 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
 
   // QA 2회차: FO 페이지에서 /api/admin/session 401 콘솔 노이즈를 막기 위해
   // 관리자 경로(/admin*)에서만 세션 확인을 호출한다(API의 401 응답은 그대로 유지).
+  // D-115: 401(30분 만료·위조)이면 만료 쿠키를 지우고 adminSession을 비워 /admin/login으로 보낸다.
   useEffect(() => {
     if (!enabled) {
       setAdminReady(true);
@@ -862,7 +884,12 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
         const json = (await res.json().catch(() => null)) as
           | { ok?: boolean; session?: AdminSession }
           | null;
-        if (!cancelled && json?.ok && json.session) setAdminSession(json.session);
+        if (cancelled) return;
+        if (res.ok && json?.ok && json.session) {
+          setAdminSession(json.session);
+        } else if (res.status === 401) {
+          expireAdminSession();
+        }
       } catch {
         // 세션 없음
       } finally {
@@ -872,9 +899,38 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
     return () => {
       cancelled = true;
     };
-  }, [enabled, pathname]);
+  }, [enabled, pathname, expireAdminSession]);
 
-  // BO 대시보드: 세션 쿠키가 있는 /admin* 화면에서 실데이터를 불러온다(미인증 401이면 비어 있음)
+  // D-115: /admin* 화면에 머무는 동안에도 30초마다(그리고 탭으로 돌아올 때) 세션을 다시 확인해
+  // 30분이 지나 401이 오면 로그인 화면으로 보낸다.
+  useEffect(() => {
+    if (!enabled || !adminSession) return undefined;
+    if (!pathname.startsWith('/admin') || pathname === '/admin/login') return undefined;
+    let cancelled = false;
+    const check = async () => {
+      try {
+        const res = await fetch('/api/admin/session', { cache: 'no-store' });
+        if (cancelled) return;
+        if (res.status === 401) expireAdminSession();
+      } catch {
+        // 네트워크 오류는 세션 만료로 보지 않는다
+      }
+    };
+    const timer = window.setInterval(() => {
+      void check();
+    }, 30000);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') void check();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [enabled, adminSession, pathname, expireAdminSession]);
+
+  // BO 대시보드: 세션 쿠키가 있는 /admin* 화면에서 실데이터를 불러온다(미인증·만료 401이면 세션을 비운다)
   const loadAdminDashboard = useCallback(
     async (range: AdminRange = adminRangeRef.current) => {
       if (!enabled) return;
@@ -886,12 +942,16 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
           | { ok?: boolean; data?: AdminDashboardData }
           | null;
         if (seq !== adminDashSeqRef.current) return;
+        if (res.status === 401) {
+          expireAdminSession();
+          return;
+        }
         if (res.ok && json?.ok && json.data) setAdminDashboard(json.data);
       } catch {
         // 대시보드 적재 실패는 다른 화면을 막지 않는다
       }
     },
-    [enabled],
+    [enabled, expireAdminSession],
   );
 
   useEffect(() => {
@@ -1678,6 +1738,11 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
           }
         | null;
       if (json?.ok && json.session) {
+        try {
+          sessionStorage.removeItem(ADMIN_EXPIRED_KEY);
+        } catch {
+          // ignore
+        }
         setAdminSession(json.session);
         return { ok: true };
       }
@@ -1702,6 +1767,11 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
     adminDashSeqRef.current += 1;
     setAdminDashboard(null);
     setAdminSession(null);
+    try {
+      sessionStorage.removeItem(ADMIN_EXPIRED_KEY);
+    } catch {
+      // ignore
+    }
   }, []);
 
   const runAdminAction = useCallback(
@@ -1715,6 +1785,11 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
         const json = (await res.json().catch(() => null)) as
           | { ok?: boolean; error?: string }
           | null;
+        if (res.status === 401) {
+          // D-115: 30분 만료 → 만료 쿠키는 서버가 지우고, 화면은 /admin/login으로 이동
+          expireAdminSession();
+          return { ok: false, error: 'unauthorized' };
+        }
         if (!json?.ok) return { ok: false, error: json?.error ?? 'failed' };
         await loadFromDb({ catalog: true });
         if (pathname.startsWith('/admin') && pathname !== '/admin/login') {
@@ -1725,7 +1800,7 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
         return { ok: false, error: 'failed' };
       }
     },
-    [loadFromDb, loadAdminDashboard, pathname],
+    [loadFromDb, loadAdminDashboard, pathname, expireAdminSession],
   );
 
   const toggleAllowLeagueCreation = useCallback(async () => {
@@ -1824,13 +1899,18 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
       const json = (await res.json().catch(() => null)) as
         | { ok?: boolean; error?: string; result?: ManualSyncResult['result'] }
         | null;
+      if (res.status === 401) {
+        // D-115: 30분 만료 → 만료 쿠키는 서버가 지우고, 화면은 /admin/login으로 이동
+        expireAdminSession();
+        return { ok: false, error: 'unauthorized' };
+      }
       if (!res.ok || !json?.ok) return { ok: false, error: json?.error ?? 'failed', result: json?.result };
       await loadAdminDashboard();
       return { ok: true, result: json.result };
     } catch {
       return { ok: false, error: 'failed' };
     }
-  }, [loadAdminDashboard]);
+  }, [loadAdminDashboard, expireAdminSession]);
 
   const value: MockContextValue | null = useMemo(() => {
     if (!enabled) return null;

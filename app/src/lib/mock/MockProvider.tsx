@@ -41,6 +41,9 @@ import {
 } from './data';
 
 const ADMIN_SESSION_KEY = 'apewars.admin_session';
+/** D-115: 목업(BO) 세션도 로그인 후 30분 만료 — 실연동 admin/session.ts의 값과 동일(클라이언트 번들이라 따로 둠) */
+const ADMIN_SESSION_MAX_AGE_MS = 30 * 60 * 1000;
+const ADMIN_SESSION_CLOCK_SKEW_MS = 60 * 1000;
 
 export interface MemberStats {
   cash: number;
@@ -395,7 +398,20 @@ export function MockProvider({ children }: { children: React.ReactNode }) {
     }
     try {
       const raw = sessionStorage.getItem(ADMIN_SESSION_KEY);
-      if (raw) setAdminSession(JSON.parse(raw));
+      if (raw) {
+        const parsed = JSON.parse(raw) as { actor?: unknown; loggedInAt?: unknown } | null;
+        const loggedInMs = typeof parsed?.loggedInAt === 'string' ? Date.parse(parsed.loggedInAt) : NaN;
+        const now = Date.now();
+        // D-115: 30분이 지났거나 1분 넘게 미래 시각인 목업 세션은 버린다
+        const valid =
+          !!parsed &&
+          typeof parsed.actor === 'string' &&
+          Number.isFinite(loggedInMs) &&
+          loggedInMs - now <= ADMIN_SESSION_CLOCK_SKEW_MS &&
+          now - loggedInMs <= ADMIN_SESSION_MAX_AGE_MS;
+        if (valid) setAdminSession(parsed as { actor: string; loggedInAt: string });
+        else sessionStorage.removeItem(ADMIN_SESSION_KEY);
+      }
     } catch {
       // ignore
     }

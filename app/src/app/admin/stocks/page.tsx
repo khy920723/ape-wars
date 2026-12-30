@@ -167,7 +167,7 @@ export default function AdminStocksPage() {
                     res.error === 'bad_date'
                       ? '날짜 형식이 올바르지 않아요'
                       : res.error === 'unauthorized'
-                        ? '관리자 로그인이 필요해요'
+                        ? '세션이 만료되었어요. 다시 로그인해 주세요.'
                         : '배치를 실행하지 못했어요',
                   );
                   return;
