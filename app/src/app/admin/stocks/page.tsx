@@ -140,10 +140,13 @@ export default function AdminStocksPage() {
           <label className="flex flex-col gap-1 font-pixel text-[11px] text-[#5A4A35]">
             기준일 (YYYY-MM-DD)
             <input
-              type="date"
+              type="text"
+              inputMode="numeric"
+              maxLength={10}
+              placeholder="2026-12-30"
               value={runDate}
-              onChange={(e) => setRunDate(e.target.value)}
-              className="min-h-[40px] border-[3px] border-[#3A2C18] bg-[#FFFDF5] px-2 font-pixel text-sm"
+              onChange={(e) => setRunDate(e.target.value.replace(/[^0-9-]/g, '').slice(0, 10))}
+              className="min-h-[40px] w-[132px] border-[3px] border-[#3A2C18] bg-[#FFFDF5] px-2 font-pixel text-sm"
             />
           </label>
           <button
@@ -152,6 +155,10 @@ export default function AdminStocksPage() {
             disabled={running || !isLive}
             onClick={async () => {
               if (running) return;
+              if (!/^\d{4}-\d{2}-\d{2}$/.test(runDate)) {
+                showToast('날짜는 YYYY-MM-DD 형식으로 입력해 주세요');
+                return;
+              }
               setRunning(true);
               try {
                 const res = await runManualSync(runDate);
