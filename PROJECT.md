@@ -28,7 +28,7 @@ updated: 2026-12-30
   - `mockups/` — 시안 12장(`05`·`06` D-081 확정, `08`~`12` 봇 참가 UI 시안)
   - `data/` — KOSPI 마스터·KRICS 24테마·종목 시드 CSV
   - `i18n/` — 5개 국어(`ko/en/zh/ja/es.json`) 사전 사본(480키, 앱 사전과 바이트 동일 — 2026-12-30)
-- `app/` — Next.js(App Router·TypeScript) 구현 코드: `src/`(FO·BO·API·컴포넌트·i18n), `supabase/schema.sql`·`migrations/`(D-101~D-110·D-113 + 교착 수정 등 12개). 2026-12-30 마무리 배치로 크론을 연결하고(현재 8단계: 봇 합류·봇 매매·시세·뉴스·카드 정산·자동 마감·일별 지표·만료 정리) 결과 공유 카드 API(`/api/share/[leagueId]`)·타임머신 `history` 라우트를 붙였다(`03` §31). D-113에서 대기 방 봇 추가·제외(`add_my_bots`·`remove_my_bot`)와 `join_league` 정원 보정을 넣었다(`03` §34)
+- `app/` — Next.js(App Router·TypeScript) 구현 코드: `src/`(FO·BO·API·컴포넌트·i18n), `supabase/schema.sql`·`migrations/`(D-101~D-110·D-113·D-118 + 교착 수정 등 13개). 2026-12-30 마무리 배치로 크론을 연결하고(현재 8단계: 봇 합류·봇 매매·시세·뉴스·카드 정산·자동 마감·일별 지표·만료 정리) 결과 공유 카드 API(`/api/share/[leagueId]`)·타임머신 `history` 라우트를 붙였다(`03` §31). D-113에서 대기 방 봇 추가·제외(`add_my_bots`·`remove_my_bot`)와 `join_league` 정원 보정을 넣었다(`03` §34)
 
 ## 확정 기술 · 핵심 기준 (`2026-12-30`, `D-054 ~ D-115`)
 
@@ -57,7 +57,7 @@ updated: 2026-12-30
 
 ## D-108~D-115 반영 (2026-12-30 구현·배포·실서버 검증)
 
-- **D-108 카드 턴제 마감·일괄 정산 + 타임머신 Ready:** 공격 카드는 사용 시 예약만 저장하고 카드 하루 마감 뒤 정산한다. 일반 리그 15:00 선택·사용 마감 → 16:00 정산(크론 `/api/cron/settle-cards`), 타임머신은 하루 1/3 선택·사용 + 2/3 효과·매매, 봇 제외 사람 전원이 매매까지 마치면 `Ready`로 다음 가상일. DB `tm_ready`·`card_settlements` 추가, `use_card_pending`·`settle_cards`·`settle_due_cards`·`tm_ready(_status)`·`card_use_deadline`·`card_day_deadline` 신설, `pick_cards`·`bot_cards`·`place_order_core`·`advance_tm` 교체(`20261230_d108_turn_based_cards.sql`).
+- **D-108 카드 턴제 마감·일괄 정산 + 타임머신 Ready:** 공격 카드는 사용 시 예약만 저장하고 카드 하루 마감 뒤 정산한다. 일반 리그 15:00 선택·사용 마감 → 16:00 정산(크론 `/api/cron/settle-cards`), 타임머신은 하루 1/3 선택·사용 + 2/3 효과·매매, `Ready`로 다음 가상일(D-118에서 봇 자동 준비·사람 버튼만으로 남은 시간 무관 전환으로 보완). DB `tm_ready`·`card_settlements` 추가, `use_card_pending`·`settle_cards`·`settle_due_cards`·`tm_ready(_status)`·`card_use_deadline`·`card_day_deadline` 신설, `pick_cards`·`bot_cards`·`place_order_core`·`advance_tm` 교체(`20261230_d108_turn_based_cards.sql`).
 - **D-109 지정 날짜 배치·중복 스킵:** `/api/cron/sync-prices?date=YYYY-MM-DD` + BO `/admin/stocks` 기준일 실행 버튼. 이미 적재된 날짜는 `skipped_duplicate`, 없는 날짜는 `no_new_data`, 형식 오류 `400 bad_date`. `apply_daily_stock_prices(date)`로 현재가 동기화(기존 `stocks` upsert NOT NULL 오류 수정). 마이그레이션 2개.
 - **D-110 자동 마감:** `close_expired_leagues()`가 기간 지난 리그를 마지막 카드 하루 정산 후 `closed_at`·`closed_reason='auto'`·`final_return` 고정 저장. 매일 배치 8단계 중 자동 마감 단계(§D-108~D-111).
 - **D-111 결과 공유 카드 버튼:** 마감 리그 상세에서 도트 모달 미리보기·`navigator.share`·PNG 저장. 5개 국어 13키 추가.
