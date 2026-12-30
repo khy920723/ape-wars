@@ -64,19 +64,23 @@ export function TmDayTimer({
   const filledDots = Math.min(DOT_COUNT, Math.floor((dayElapsed / dayLen) * DOT_COUNT));
   const overLastDay = seq > totalDays;
 
-  const firedRef = useRef<string | null>(null);
+  const firedSeqRef = useRef<number | null>(null);
   const onDayEndRef = useRef(onDayEnd);
   useEffect(() => {
     onDayEndRef.current = onDayEnd;
   }, [onDayEnd]);
+  // D-118: 남은 시간이 0을 지나 seq가 넘어가는 순간(1초 틱) 새 가상일을 한 번만 알린다.
   useEffect(() => {
     if (!valid || overLastDay) return;
-    if (dayLeft > 1000) return;
-    const key = `${startMs}|${seq}`;
-    if (firedRef.current === key) return;
-    firedRef.current = key;
-    onDayEndRef.current?.();
-  }, [valid, overLastDay, dayLeft, startMs, seq]);
+    if (firedSeqRef.current === null) {
+      firedSeqRef.current = seq;
+      return;
+    }
+    if (seq !== firedSeqRef.current) {
+      firedSeqRef.current = seq;
+      onDayEndRef.current?.();
+    }
+  }, [valid, overLastDay, seq]);
 
   if (!valid) return null;
 
