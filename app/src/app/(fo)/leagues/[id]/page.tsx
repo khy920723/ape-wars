@@ -26,6 +26,7 @@ import {
   type CardSlot,
 } from '@/lib/mock/data';
 import { CountUpPct, CountUpWon, CrownIcon } from '@/components/Juice';
+import { TmDayTimer } from '@/components/TmDayTimer';
 
 function addDays(dateStr: string, days: number) {
   const d = new Date(`${dateStr.slice(0, 10)}T00:00:00Z`);
@@ -244,6 +245,12 @@ export default function LeagueDetailPage() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, isLive, leagueId, league?.leagueType, league?.status, nowTick, getCardState, advanceTm]);
+
+  // D-117: 타임머신 하루 경계(00:00)에 advance_tm을 즉시 호출해 새 가상일을 바로 반영한다
+  const handleTmDayEnd = useCallback(() => {
+    if (!isLive) return;
+    void advanceTm(leagueId);
+  }, [advanceTm, isLive, leagueId]);
 
   const ranking = useMemo(() => getRanking(leagueId), [getRanking, leagueId, state.members, state.orders, state.stocks, state.currentUserId]);  const me = ranking.find((r) => r.isMe);
   const theme = league ? getTheme(league.themeId) : undefined;
@@ -852,6 +859,17 @@ export default function LeagueDetailPage() {
               </div>
             )}
           </section>
+
+          {/* D-117: 타임머신 실시간 시간 경과 — Day N/M·단계 배지·MM:SS·도트 프로그레스 바 */}
+          {league.leagueType === 'time_machine' && league.status === 'active' && league.startedAt && (
+            <TmDayTimer
+              startedAt={league.startedAt}
+              dayMinutes={league.tmDayMinutes ?? 5}
+              tradingDays={league.tmTradingDays ?? 20}
+              dateLabel={tmToday ?? tmStatus?.baseDate ?? null}
+              onDayEnd={handleTmDayEnd}
+            />
+          )}
 
           {/* Today's cards */}
           {league.status === 'active' && (

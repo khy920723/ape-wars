@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useMock, type OrderResult } from '@/lib/mock/MockProvider';
@@ -11,6 +11,7 @@ import { CardIcon, RobotAvatar } from '@/components/PixelSprite';
 import { CountUpWon, OrderBurst } from '@/components/Juice';
 import { MOCK_CARD_DAY, type NewsItem } from '@/lib/mock/data';
 import { fetchTmNews } from '@/lib/supabase/db';
+import { TmDayTimer } from '@/components/TmDayTimer';
 
 export default function TradePage() {
   const params = useParams<{ id: string }>();
@@ -28,6 +29,7 @@ export default function TradePage() {
     placeOrder,
     getUser,
     isLive,
+    advanceTm,
   } = useMock();
   const { t, formatWon, formatPct, changeClass } = useI18n();
   const { showToast } = useToast();
@@ -126,6 +128,12 @@ export default function TradePage() {
       cancelled = true;
     };
   }, [isLive, isTmLeague, leagueId, tmBaseDate]);
+
+  // D-117: 타임머신 하루 경계(00:00)에 advance_tm을 즉시 호출해 새 가상일 가격·뉴스 기준일을 반영한다
+  const handleTmDayEnd = useCallback(() => {
+    if (!isLive) return;
+    void advanceTm(leagueId);
+  }, [advanceTm, isLive, leagueId]);
 
   if (!hydrated) {
     return <div className="pixel-panel p-8 text-center text-[#6B5A42]">···</div>;
@@ -322,6 +330,17 @@ export default function TradePage() {
           ← {league.name}
         </Link>
       </div>
+
+      {/* D-117: 타임머신 실시간 시간 경과 — Day N/M·단계 배지·MM:SS·도트 프로그레스 바 */}
+      {isTmLeague && league.status === 'active' && league.startedAt && (
+        <TmDayTimer
+          startedAt={league.startedAt}
+          dayMinutes={league.tmDayMinutes ?? 5}
+          tradingDays={league.tmTradingDays ?? 20}
+          dateLabel={stock.baseDate}
+          onDayEnd={handleTmDayEnd}
+        />
+      )}
 
       {/* Stock chips */}
       <div>
