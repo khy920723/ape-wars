@@ -37,7 +37,7 @@ interface DashSyncLog {
   id: string;
   runAt: string;
   basDt: string | null;
-  status: 'success' | 'no_new_data' | 'error';
+  status: 'success' | 'no_new_data' | 'error' | 'skipped_duplicate';
   rowCount: number;
   message: string;
 }

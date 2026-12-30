@@ -12,6 +12,7 @@ import React, {
 import { isSupabaseConfigured } from '@/lib/supabase/config';
 import { useLiveBackend } from '@/lib/supabase/live';
 import type { AdminDashboardData, AdminRange } from '@/lib/admin/dashboard';
+import type { ManualSyncResult } from '@/lib/admin/sync';
 import {
   AdminAction,
   AdminActionType,
@@ -240,6 +241,8 @@ export interface MockContextValue {
   forceCloseLeague: (leagueId: string, reason: string) => Promise<{ ok: boolean; error?: SimpleError }>;
   deleteLeague: (leagueId: string, reason?: string) => Promise<{ ok: boolean; error?: SimpleError }>;
   saveCardTypes: (next: CardType[]) => Promise<{ ok: boolean; error?: SimpleError }>;
+  /** D-109: BO에서 지정한 기준일(YYYY-MM-DD)의 배치를 수동 1회 실행 */
+  runManualSync: (date: string) => Promise<ManualSyncResult>;
   resetMockData: () => void;
 }
 
@@ -1609,6 +1612,7 @@ export function MockProvider({ children }: { children: React.ReactNode }) {
     forceCloseLeague: async (leagueId, reason) => forceCloseLeague(leagueId, reason),
     deleteLeague: async (leagueId, reason) => deleteLeague(leagueId, reason),
     saveCardTypes: async (next) => saveCardTypes(next),
+    runManualSync: async () => ({ ok: false, error: 'not_configured' }),
     resetMockData,
   };
 

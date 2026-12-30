@@ -52,6 +52,7 @@ import {
 import { getSupabaseBrowserClient } from './client';
 import * as db from './db';
 import type { AdminDashboardData, AdminRange } from '@/lib/admin/dashboard';
+import type { ManualSyncResult } from '@/lib/admin/sync';
 
 /* ------------------------------------------------------------------ */
 /* 빈 상태 · 유틸                                                       */
@@ -1722,6 +1723,25 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
     [runAdminAction],
   );
 
+  // D-109: BO 지정 날짜 수동 배치 — 서버 라우트가 CRON_SECRET으로 시세·뉴스를 1회 수집한다
+  const runManualSync = useCallback(async (date: string): Promise<ManualSyncResult> => {
+    try {
+      const res = await fetch('/api/admin/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date }),
+      });
+      const json = (await res.json().catch(() => null)) as
+        | { ok?: boolean; error?: string; result?: ManualSyncResult['result'] }
+        | null;
+      if (!res.ok || !json?.ok) return { ok: false, error: json?.error ?? 'failed', result: json?.result };
+      await loadAdminDashboard();
+      return { ok: true, result: json.result };
+    } catch {
+      return { ok: false, error: 'failed' };
+    }
+  }, [loadAdminDashboard]);
+
   const value: MockContextValue | null = useMemo(() => {
     if (!enabled) return null;
     return {
@@ -1771,6 +1791,7 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
       forceCloseLeague,
       deleteLeague,
       saveCardTypes,
+      runManualSync,
       resetMockData: () => undefined,
     };
   }, [
@@ -1820,6 +1841,7 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
     forceCloseLeague,
     deleteLeague,
     saveCardTypes,
+    runManualSync,
   ]);
 
   return value;

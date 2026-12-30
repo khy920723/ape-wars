@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useMock } from '@/lib/mock/MockProvider';
 import { ToggleSwitch, useToast } from '@/components/ui';
 import { formatNumber } from '@/lib/i18n/I18nProvider';
@@ -9,8 +9,18 @@ import { CountUp } from '@/components/Juice';
 const formatWon = (n: number) => `${formatNumber(n)}원`;
 
 export default function AdminStocksPage() {
-  const { state, hydrated, isLive, adminDashboard, getTheme, toggleStockSuspend } = useMock();
+  const { state, hydrated, isLive, adminDashboard, getTheme, toggleStockSuspend, runManualSync } =
+    useMock();
   const { showToast } = useToast();
+  const [runDate, setRunDate] = useState(() => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10));
+  const [running, setRunning] = useState(false);
+  const [runResult, setRunResult] = useState<{
+    date: string;
+    status: string;
+    rowCount: number;
+    newsSaved: number;
+    message: string;
+  } | null>(null);
 
   if (!hydrated) {
     return <div className="pixel-panel p-8 text-center font-pixel text-sm">불러오는 중...</div>;
@@ -118,6 +128,101 @@ export default function AdminStocksPage() {
         </div>
       </section>
 
+
+      <section className="pixel-panel p-4">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="font-display font-bold text-navy">🗓 지정 날짜 배치 실행 (D-109)</div>
+          <span className="font-pixel text-[10px] text-[#6B5A42]">
+            같은 기준일이 이미 적재돼 있으면 중복 적재 없이 건너뜀
+          </span>
+        </div>
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="flex flex-col gap-1 font-pixel text-[11px] text-[#5A4A35]">
+            기준일 (YYYY-MM-DD)
+            <input
+              type="date"
+              value={runDate}
+              onChange={(e) => setRunDate(e.target.value)}
+              className="min-h-[40px] border-[3px] border-[#3A2C18] bg-[#FFFDF5] px-2 font-pixel text-sm"
+            />
+          </label>
+          <button
+            type="button"
+            className="pixel-btn pixel-btn-navy pixel-btn-sm"
+            disabled={running || !isLive}
+            onClick={async () => {
+              if (running) return;
+              setRunning(true);
+              try {
+                const res = await runManualSync(runDate);
+                if (!res.ok || !res.result) {
+                  showToast(
+                    res.error === 'bad_date'
+                      ? '날짜 형식이 올바르지 않아요'
+                      : res.error === 'unauthorized'
+                        ? '관리자 로그인이 필요해요'
+                        : '배치를 실행하지 못했어요',
+                  );
+                  return;
+                }
+                setRunResult({
+                  date: res.result.basDt ?? runDate,
+                  status: res.result.status,
+                  rowCount: res.result.rowCount,
+                  newsSaved: res.result.newsSaved,
+                  message: res.result.message,
+                });
+                showToast(
+                  res.result.status === 'skipped_duplicate'
+                    ? `${res.result.basDt ?? runDate} 시세는 이미 있어요 (스킵)`
+                    : res.result.status === 'success'
+                      ? `${res.result.basDt ?? runDate} 시세 ${res.result.rowCount}건 저장`
+                      : res.result.status === 'no_new_data'
+                        ? '해당 기준일 시세가 아직 없어요'
+                        : '배치 실행 실패',
+                );
+              } finally {
+                setRunning(false);
+              }
+            }}
+          >
+            {running ? '··· 실행 중' : '▶ 이 날짜로 배치 실행'}
+          </button>
+        </div>
+        {!isLive && (
+          <div className="mt-2 font-pixel text-[10px] text-[#8A3A1F]">
+            실연동(운영 DB)에서만 실행할 수 있어요.
+          </div>
+        )}
+        {runResult && (
+          <div className="pixel-inset mt-2 p-2.5 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-pixel text-[11px] font-bold text-navy">{runResult.date}</span>
+              <span
+                className={`pixel-badge ${
+                  runResult.status === 'success'
+                    ? 'pixel-badge-green'
+                    : runResult.status === 'skipped_duplicate'
+                      ? 'pixel-badge-cream'
+                      : runResult.status === 'no_new_data'
+                        ? 'pixel-badge-gold'
+                        : 'pixel-badge-red'
+                }`}
+              >
+                {runResult.status}
+              </span>
+              <span className="font-pixel text-[11px] text-[#5A4A35]">
+                시세 {runResult.rowCount}건 · 뉴스 {runResult.newsSaved}건
+              </span>
+            </div>
+            <div className="mt-1 text-xs text-[#5A4A35]">{runResult.message}</div>
+          </div>
+        )}
+        <div className="mt-2 font-pixel text-[10px] text-[#6B5A42]">
+          시세는 금융위원회 V3, 뉴스는 구글 뉴스 RSS입니다. 뉴스는 오늘(KST) 기준일에서만 수집해요.
+        </div>
+      </section>
+
       <section className="pixel-panel p-4">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div className="font-display font-bold text-navy">🗂 수집 이력 최근 10건 (B3)</div>
@@ -156,10 +261,12 @@ export default function AdminStocksPage() {
                             ? 'pixel-badge-green'
                             : log.status === 'no_new_data'
                               ? 'pixel-badge-gold'
-                              : 'pixel-badge-red'
+                              : log.status === 'skipped_duplicate'
+                                ? 'pixel-badge-cream'
+                                : 'pixel-badge-red'
                         }`}
                       >
-                        {log.status}
+                        {log.status === 'skipped_duplicate' ? 'skipped_duplicate' : log.status}
                       </span>
                     </td>
                     <td className="px-2 py-1.5 text-right">

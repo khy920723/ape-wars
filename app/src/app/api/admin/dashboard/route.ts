@@ -59,7 +59,10 @@ function mapSyncLog(row: Record<string, unknown> | null | undefined): AdminSyncL
   if (!row || typeof row !== 'object') return null;
   const statusRaw = str(row.status);
   const status: AdminSyncLogData['status'] =
-    statusRaw === 'success' || statusRaw === 'no_new_data' || statusRaw === 'error'
+    statusRaw === 'success' ||
+    statusRaw === 'no_new_data' ||
+    statusRaw === 'error' ||
+    statusRaw === 'skipped_duplicate'
       ? statusRaw
       : 'error';
   return {

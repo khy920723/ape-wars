@@ -42,6 +42,7 @@ async function fetchPage(
   pageNo: number,
   numOfRows: number,
   timeoutMs: number,
+  range?: { beginBasDt: string; endBasDt: string },
 ): Promise<
   { ok: true; items: PriceApiItem[]; totalCount: number } | { ok: false; error: string }
 > {
@@ -52,6 +53,10 @@ async function fetchPage(
     pageNo: String(pageNo),
     mrktCls: 'KOSPI',
   });
+  if (range) {
+    params.set('beginBasDt', range.beginBasDt);
+    params.set('endBasDt', range.endBasDt);
+  }
   const url = `${ENDPOINT}?${params.toString()}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -131,4 +136,58 @@ export async function fetchLatestKospiPrices(
 
 export function yyyymmddToIso(dt: string): string {
   return `${dt.slice(0, 4)}-${dt.slice(4, 6)}-${dt.slice(6, 8)}`;
+}
+
+export function isoToYyyymmdd(iso: string): string {
+  return iso.replace(/-/g, '');
+}
+
+/** YYYY-MM-DD에 일수를 더한 YYYY-MM-DD (UTC 달력 기준) */
+export function addDaysIso(iso: string, days: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * 특정 기준일(YYYY-MM-DD)의 KOSPI 전체 시세를 받는다.
+ * V3 API는 endBasDt 당일을 미포함하므로 beginBasDt=D, endBasDt=D+1로 요청하고,
+ * 응답 중 basDt가 정확히 D인 행만 모은다(휴장일·미공개면 빈 배열).
+ */
+export async function fetchKospiPricesForDate(
+  serviceKey: string,
+  isoDate: string,
+  opts: { numOfRows?: number; maxPages?: number; timeoutMs?: number } = {},
+): Promise<{ ok: true; items: PriceApiItem[]; totalCount: number } | { ok: false; error: string }> {
+  const numOfRows = opts.numOfRows ?? 1000;
+  const maxPages = opts.maxPages ?? 5;
+  const timeoutMs = opts.timeoutMs ?? 15000;
+  const range = {
+    beginBasDt: isoToYyyymmdd(isoDate),
+    endBasDt: isoToYyyymmdd(addDaysIso(isoDate, 1)),
+  };
+  const collected: PriceApiItem[] = [];
+  const seen = new Map<string, PriceApiItem>();
+  let totalCount = 0;
+
+  for (let pageNo = 1; pageNo <= maxPages; pageNo++) {
+    const res = await fetchPage(serviceKey, pageNo, numOfRows, timeoutMs, range);
+    if (!res.ok) {
+      if (pageNo === 1) return { ok: false, error: res.error };
+      break;
+    }
+    totalCount = res.totalCount || totalCount;
+    for (const it of res.items) {
+      const dt = String(it.basDt ?? '');
+      if (dt !== range.beginBasDt) continue;
+      const code = String(it.srtnCd ?? '').trim();
+      if (!code || seen.has(code)) continue;
+      seen.set(code, it);
+      collected.push(it);
+    }
+    if (res.items.length < numOfRows) break;
+    if (pageNo * numOfRows >= res.totalCount) break;
+  }
+
+  return { ok: true, items: collected, totalCount };
 }
