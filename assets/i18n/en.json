@@ -168,7 +168,6 @@
   "league.edit": "Edit league",
   "league.edited": "Edited · {date}",
   "league.botAdd": "Add bot",
-  "league.botFillAll": "Fill remaining seats",
   "league.emptySeat": "Empty seat",
   "league.botAdded": "Added {n} bot(s).",
   "league.botFull": "No empty seats.",

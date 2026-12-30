@@ -168,7 +168,6 @@
   "league.edit": "Editar liga",
   "league.edited": "Editada · {date}",
   "league.botAdd": "Añadir bot",
-  "league.botFillAll": "Llenar los espacios libres",
   "league.emptySeat": "Asiento libre",
   "league.botAdded": "Se añadieron {n} bots.",
   "league.botFull": "No hay asientos libres.",

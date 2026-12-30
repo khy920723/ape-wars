@@ -168,7 +168,6 @@
   "league.edit": "リーグ情報を編集",
   "league.edited": "編集済み · {date}",
   "league.botAdd": "ボットを追加",
-  "league.botFillAll": "残りの席を埋める",
   "league.emptySeat": "空き席",
   "league.botAdded": "ボットを {n} 体追加しました。",
   "league.botFull": "空き席がありません。",

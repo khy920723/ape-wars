@@ -749,28 +749,7 @@ export default function LeagueDetailPage() {
                 {members.length <= 1 && (
                   <div className="mt-1 text-[#8A6A1F]">🎟 {t('league.inviteShare')}</div>
                 )}
-                {isOwner && league.status === 'scheduled' && emptySeatCount > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      className="pixel-btn pixel-btn-blue pixel-btn-sm"
-                      disabled={addingBots}
-                      onClick={() => void handleAddBots(1)}
-                    >
-                      🤖 {t('league.botAdd')}
-                    </button>
-                    {emptySeatCount > 1 && (
-                      <button
-                        type="button"
-                        className="pixel-btn pixel-btn-cream pixel-btn-sm"
-                        disabled={addingBots}
-                        onClick={() => void handleAddBots(emptySeatCount)}
-                      >
-                        {t('league.botFillAll')}
-                      </button>
-                    )}
-                  </div>
-                )}
+                {/* D-114: 슬롯 아래 별도 `봇 추가`·`남은 자리 채우기` 버튼은 제거 — 빈 자리 슬롯 `＋ 봇 추가` 클릭으로만 1명씩 추가한다 */}
                 <div className="mt-2 flex flex-wrap gap-2">
                   {isOwner && league.leagueType === 'time_machine' && (
                     <button

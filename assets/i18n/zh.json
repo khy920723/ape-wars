@@ -168,7 +168,6 @@
   "league.edit": "修改联赛信息",
   "league.edited": "已修改 · {date}",
   "league.botAdd": "添加机器人",
-  "league.botFillAll": "填满剩余空位",
   "league.emptySeat": "空位",
   "league.botAdded": "已添加 {n} 个机器人。",
   "league.botFull": "没有空位。",

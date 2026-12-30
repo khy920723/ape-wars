@@ -168,7 +168,6 @@
   "league.edit": "리그 정보 수정",
   "league.edited": "수정됨 · {date}",
   "league.botAdd": "봇 추가",
-  "league.botFillAll": "남은 자리 채우기",
   "league.emptySeat": "빈 자리",
   "league.botAdded": "봇 {n}명을 추가했어요.",
   "league.botFull": "빈 자리가 없어요.",
