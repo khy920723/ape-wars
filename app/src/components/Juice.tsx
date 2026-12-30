@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useI18n, formatNumber } from '@/lib/i18n/I18nProvider';
+import { useMock } from '@/lib/mock/MockProvider';
 import { ANT_COLORS, ANT_MASCOT, AntAvatar, PixelSprite } from '@/components/PixelSprite';
-import { BASE_DATE, STOCKS } from '@/lib/mock/data';
+import { BASE_DATE, type Stock } from '@/lib/mock/data';
 
 /* ---------------- 1) 개미 마스코트 생동감 ---------------- */
 
@@ -70,16 +71,48 @@ export function AntMarch() {
 
 export function StockTicker() {
   const { t, formatWon, formatPct, changeClass } = useI18n();
+  // 실연동 시 최신 DB 데이터(state.themes·state.stocks), 미연결(D-096)은 예시 데이터(state 기본값)
+  const { state, isLive } = useMock();
+
+  const { items, date } = useMemo(() => {
+    const byId = new Map(state.stocks.map((s) => [s.id, s]));
+    const seen = new Set<string>();
+    const list: Stock[] = [];
+    const add = (s: Stock | undefined) => {
+      if (!s || seen.has(s.id)) return;
+      seen.add(s.id);
+      list.push(s);
+    };
+    // 테마 정의 순서(sort_order) → 테마 안 종목 정의 순서(stockIds: 시세 코드 오름차순)
+    for (const theme of state.themes) {
+      for (const stockId of theme.stockIds) add(byId.get(stockId));
+    }
+    // 어느 테마에도 없는 종목은 종목 정의 순서대로 뒤에 붙인다
+    for (const s of state.stocks) add(s);
+    let latest = '';
+    for (const s of list) {
+      if (s.baseDate && s.baseDate > latest) latest = s.baseDate;
+    }
+    // 기준일은 항상 가장 최근 적재된 날짜 — 과거 기준일 종목이 섞이면 제외한다
+    const items = latest ? list.filter((s) => s.baseDate === latest) : list;
+    return { items, date: latest || (isLive ? '' : BASE_DATE) };
+  }, [state.themes, state.stocks, isLive]);
+
+  // 종목 수에 비례해 마퀴 속도를 유지한다(기존 10종 42초 = 종목당 약 4.2초)
+  const duration = Math.max(42, Math.round(items.length * 4.2));
+
   const half = (
     <>
       <span className="flex items-center gap-1.5 px-3 font-pixel text-[11px] text-gold">
         <span aria-hidden="true">📈</span>
         <b>{t('ticker.label')}</b>
-        <span className="text-cream/70">{BASE_DATE}</span>
+        {date ? <span className="text-cream/70">{date}</span> : null}
       </span>
-      {STOCKS.map((s) => (
+      {items.map((s) => (
         <span
           key={s.id}
+          data-stock-code={s.code}
+          data-theme-id={s.themeId}
           className="flex items-center gap-1.5 whitespace-nowrap px-3 font-pixel text-[11px]"
         >
           <span aria-hidden="true" className="text-gold">
@@ -101,7 +134,10 @@ export function StockTicker() {
       className="ticker-bar relative overflow-hidden border-b-[3px] border-[#3A2C18] bg-[#101829]"
       aria-label={t('ticker.label')}
     >
-      <div className="ticker-track flex w-max items-center py-1 hover:[animation-play-state:paused]">
+      <div
+        className="ticker-track flex w-max items-center py-1 hover:[animation-play-state:paused]"
+        style={{ animationDuration: `${duration}s` }}
+      >
         <div className="flex items-center">{half}</div>
         <div className="flex items-center" aria-hidden="true">
           {half}

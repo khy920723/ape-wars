@@ -455,23 +455,36 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
 
         const latestByStock = new Map<string, db.StockPriceRow>();
         const prevByStock = new Map<string, db.StockPriceRow>();
+        const priceByStockDate = new Map<string, db.StockPriceRow>();
+        let latestPriceDate = '';
         for (const p of priceRows) {
+          priceByStockDate.set(`${p.stock_id}|${p.bas_dt}`, p);
+          if (p.bas_dt > latestPriceDate) latestPriceDate = p.bas_dt;
           const cur = latestByStock.get(p.stock_id);
           if (!cur) latestByStock.set(p.stock_id, p);
           else if (!prevByStock.has(p.stock_id)) prevByStock.set(p.stock_id, p);
         }
 
         stocks = stockRows.map((s) => {
-          const latest = latestByStock.get(s.id);
-          const price = num(s.price);
-          const prevPrice = num(s.prev_price) || price;
+          const ownLatest = latestByStock.get(s.id);
+          const stockBase = s.base_date ?? '';
+          // 가장 최근 적재 기준일(stock_prices max bas_dt)의 행을 우선 사용한다 — 과거 기준일 값이 섞이지 않게
+          const atLatestDate =
+            latestPriceDate && (!stockBase || latestPriceDate >= stockBase)
+              ? priceByStockDate.get(`${s.id}|${latestPriceDate}`)
+              : undefined;
+          const useRow =
+            atLatestDate ??
+            (ownLatest && (!stockBase || ownLatest.bas_dt === stockBase) ? ownLatest : undefined);
+          const price = useRow ? num(useRow.close_price) : num(s.price);
+          const prevRow = prevByStock.get(s.id);
+          const prevPrice = prevRow ? num(prevRow.close_price) : num(s.prev_price) || price;
           let changeRate = 0;
-          if (latest && latest.change_rate != null && latest.bas_dt === (s.base_date ?? latest.bas_dt)) {
-            changeRate = round2(num(latest.change_rate));
+          if (useRow && useRow.change_rate != null) {
+            changeRate = round2(num(useRow.change_rate));
           } else if (prevPrice > 0) {
             changeRate = round2(((price - prevPrice) / prevPrice) * 100);
           }
-          const prevRow = prevByStock.get(s.id);
           return {
             id: s.id,
             code: s.code,
@@ -479,9 +492,9 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
             market: s.market,
             themeId: s.theme_id,
             price,
-            prevPrice: prevRow ? num(prevRow.close_price) : prevPrice,
+            prevPrice,
             changeRate,
-            baseDate: s.base_date ?? latest?.bas_dt ?? '',
+            baseDate: useRow?.bas_dt ?? (stockBase || latestPriceDate),
             isSuspended: s.is_suspended,
             suspendedReason: s.suspended_reason,
           };
