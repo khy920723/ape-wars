@@ -454,5 +454,16 @@
   "league.tmToday": "虚拟日期：{date}",
   "new.historyError": "未能获取过去收盘价，因此未创建联赛。请稍后再试。",
   "edit.historyError": "已修改期间，但未能更新过去收盘价。请稍后再试。",
-  "start.recoveryDone": "已使用恢复码关联设备。"
+  "start.recoveryDone": "已使用恢复码关联设备。",
+  "league.shareCard": "分享结果卡",
+  "league.shareTitle": "结果分享卡",
+  "league.shareLoading": "正在生成分享卡…",
+  "league.shareError": "无法生成分享卡。请稍后再试。",
+  "league.shareNotClosed": "只有已结束的联赛才能生成分享卡。",
+  "league.shareForbidden": "只有参赛者才能生成分享卡。",
+  "league.shareAction": "分享",
+  "league.saveImage": "保存图片",
+  "league.shareSaved": "图片已保存。",
+  "league.shareNote": "1080×1920 PNG · 仅包含你的排名、收益率和前三名。",
+  "common.retry": "重试"
 }

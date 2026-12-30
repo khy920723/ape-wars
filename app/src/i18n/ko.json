@@ -454,5 +454,16 @@
   "league.tmToday": "가상 날짜: {date}",
   "new.historyError": "과거 종가를 받지 못해 리그를 만들지 않았어요. 잠시 후 다시 시도해 주세요.",
   "edit.historyError": "기간을 바꿨지만 과거 종가를 갱신하지 못했어요. 잠시 후 다시 시도해 주세요.",
-  "start.recoveryDone": "복구 코드로 연결했어요."
+  "start.recoveryDone": "복구 코드로 연결했어요.",
+  "league.shareCard": "결과 공유 카드",
+  "league.shareTitle": "결과 공유 카드",
+  "league.shareLoading": "공유 카드를 만드는 중···",
+  "league.shareError": "공유 카드를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+  "league.shareNotClosed": "마감된 리그에서만 공유 카드를 만들 수 있어요.",
+  "league.shareForbidden": "참가자만 공유 카드를 만들 수 있어요.",
+  "league.shareAction": "공유하기",
+  "league.saveImage": "이미지 저장",
+  "league.shareSaved": "이미지를 저장했어요.",
+  "league.shareNote": "1080×1920 PNG · 내 순위·수익률과 상위 3명만 담아요.",
+  "common.retry": "다시 시도"
 }

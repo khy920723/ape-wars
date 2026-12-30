@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useMock } from '@/lib/mock/MockProvider';
@@ -76,9 +76,22 @@ export default function LeagueDetailPage() {
   const [picking, setPicking] = useState(false);
   const [addingBots, setAddingBots] = useState(false);
   const [startingTm, setStartingTm] = useState(false);
+  // D-111: 결과 공유 카드(마감 리그) — 미리보기·공유·이미지 저장
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareError, setShareError] = useState<string | null>(null);
+  const [shareBlob, setShareBlob] = useState<Blob | null>(null);
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const shareUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
     setOrigin(window.location.origin);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (shareUrlRef.current) URL.revokeObjectURL(shareUrlRef.current);
+    };
   }, []);
 
   const deleted = state.deletedLeagueIds.includes(leagueId);
@@ -382,6 +395,86 @@ export default function LeagueDetailPage() {
     else showToast(t(res.error === 'not_owner' ? 'edit.err.not_owner' : 'league.closedMsg'));
   };
 
+  const loadShareCard = useCallback(async () => {
+    if (shareBusy) return;
+    setShareBusy(true);
+    setShareError(null);
+    try {
+      let token: string | null = null;
+      if (isLive) {
+        const { getSupabaseBrowserClient } = await import('@/lib/supabase/client');
+        const sb = getSupabaseBrowserClient();
+        const { data } = await sb.auth.getSession();
+        token = data.session?.access_token ?? null;
+      }
+      const res = await fetch(`/api/share/${encodeURIComponent(leagueId)}`, {
+        cache: 'no-store',
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      });
+      if (!res.ok) {
+        setShareError(
+          res.status === 409
+            ? t('league.shareNotClosed')
+            : res.status === 401 || res.status === 403
+              ? t('league.shareForbidden')
+              : t('league.shareError'),
+        );
+        return;
+      }
+      const blob = await res.blob();
+      if (shareUrlRef.current) URL.revokeObjectURL(shareUrlRef.current);
+      const url = URL.createObjectURL(blob);
+      shareUrlRef.current = url;
+      setShareBlob(blob);
+      setShareUrl(url);
+    } catch {
+      setShareError(t('league.shareError'));
+    } finally {
+      setShareBusy(false);
+    }
+  }, [isLive, leagueId, shareBusy, t]);
+
+  const openShare = () => {
+    setShareOpen(true);
+    if (!shareUrl) void loadShareCard();
+  };
+
+  const shareFileName = `ape-wars-${league.name.replace(/[^\p{L}\p{N}_-]+/gu, '-')}-${league.closedAt?.slice(0, 10) ?? league.endDate ?? 'result'}.png`;
+
+  const saveShareImage = () => {
+    if (!shareBlob || !shareUrl) return;
+    const a = document.createElement('a');
+    a.href = shareUrl;
+    a.download = shareFileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showToast(t('league.shareSaved'));
+  };
+
+  const shareImage = async () => {
+    if (!shareBlob) return;
+    const file = new File([shareBlob], shareFileName, { type: 'image/png' });
+    const nav = navigator as Navigator & {
+      canShare?: (data: ShareData) => boolean;
+      share?: (data: ShareData) => Promise<void>;
+    };
+    try {
+      if (nav.share && nav.canShare?.({ files: [file] })) {
+        await nav.share({ files: [file], title: t('league.shareTitle') });
+      } else if (nav.share) {
+        await nav.share({ title: t('league.shareTitle'), url: window.location.href });
+      } else {
+        saveShareImage();
+      }
+    } catch {
+      // 사용자가 공유를 취소한 경우는 오류로 보지 않는다
+    }
+  };
+
+  const canNativeShare =
+    typeof navigator !== 'undefined' && typeof (navigator as Navigator).share === 'function';
+
   const handleStartTm = async () => {
     if (startingTm) return;
     setStartingTm(true);
@@ -612,6 +705,18 @@ export default function LeagueDetailPage() {
                     🗑 {t('league.deleteNotice', { date: deleteDate })}
                   </div>
                 )}
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    className="pixel-btn pixel-btn-navy pixel-btn-sm"
+                    onClick={openShare}
+                  >
+                    🖼 {t('league.shareCard')}
+                  </button>
+                  <span className="font-pixel text-[10px] text-[#5A4A35]">
+                    {t('league.shareNote')}
+                  </span>
+                </div>
               </div>
             )}
           </section>
@@ -1082,6 +1187,69 @@ export default function LeagueDetailPage() {
       </Modal>
 
       {overlay && <CardEffectOverlay payload={overlay} onClose={() => setOverlay(null)} />}
+
+      {/* D-111: 결과 공유 카드 모달 */}
+      <Modal
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        title={`🖼 ${t('league.shareTitle')}`}
+        maxWidth="max-w-sm"
+        footer={
+          <>
+            <button
+              type="button"
+              className="pixel-btn pixel-btn-cream pixel-btn-sm"
+              onClick={() => setShareOpen(false)}
+            >
+              {t('common.close')}
+            </button>
+            {canNativeShare && shareBlob && (
+              <button
+                type="button"
+                className="pixel-btn pixel-btn-sm"
+                onClick={() => void shareImage()}
+              >
+                {t('league.shareAction')}
+              </button>
+            )}
+            <button
+              type="button"
+              className="pixel-btn pixel-btn-navy pixel-btn-sm"
+              disabled={!shareBlob}
+              onClick={saveShareImage}
+            >
+              ⬇ {t('league.saveImage')}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-2">
+          {shareBusy && (
+            <div className="pixel-inset flex min-h-[320px] items-center justify-center p-6 text-center font-pixel text-xs text-[#5A4A35]">
+              {t('league.shareLoading')}
+            </div>
+          )}
+          {!shareBusy && shareError && (
+            <div className="pixel-inset space-y-2 p-4 text-center">
+              <div className="text-sm text-[#8A3A1F]">{shareError}</div>
+              <button type="button" className="pixel-btn pixel-btn-sm" onClick={() => void loadShareCard()}>
+                ↻ {t('common.retry')}
+              </button>
+            </div>
+          )}
+          {shareUrl && !shareError && (
+            <div className="border-[3px] border-[#3A2C18] bg-[#FFFDF5] p-1">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={shareUrl}
+                alt={t('league.shareTitle')}
+                className="block h-auto w-full"
+              />
+            </div>
+          )}
+          <div className="font-pixel text-[10px] text-[#6B5A42]">{t('league.shareNote')}</div>
+        </div>
+      </Modal>
     </div>
   );
 }

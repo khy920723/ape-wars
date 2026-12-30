@@ -454,5 +454,16 @@
   "league.tmToday": "仮想日付: {date}",
   "new.historyError": "過去の終値を受け取れなかったため、リーグを作成しませんでした。しばらくしてから再試行してください。",
   "edit.historyError": "期間を変更しましたが、過去の終値を更新できませんでした。しばらくしてから再試行してください。",
-  "start.recoveryDone": "復旧コードで端末を連携しました。"
+  "start.recoveryDone": "復旧コードで端末を連携しました。",
+  "league.shareCard": "リザルト共有カード",
+  "league.shareTitle": "リザルト共有カード",
+  "league.shareLoading": "共有カードを作成中…",
+  "league.shareError": "共有カードを作成できませんでした。もう一度お試しください。",
+  "league.shareNotClosed": "共有カードは終了したリーグでのみ作成できます。",
+  "league.shareForbidden": "参加者だけが共有カードを作成できます。",
+  "league.shareAction": "共有する",
+  "league.saveImage": "画像を保存",
+  "league.shareSaved": "画像を保存しました。",
+  "league.shareNote": "1080×1920 PNG · 自分の順位・リターンと上位3名のみ。",
+  "common.retry": "再試行"
 }

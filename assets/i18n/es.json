@@ -454,5 +454,16 @@
   "league.tmToday": "Fecha virtual: {date}",
   "new.historyError": "No se pudieron obtener los precios de cierre pasados, así que no se creó la liga. Inténtalo de nuevo.",
   "edit.historyError": "Se cambió el periodo, pero no se pudieron actualizar los precios de cierre pasados. Inténtalo de nuevo.",
-  "start.recoveryDone": "Dispositivo vinculado con tu código de recuperación."
+  "start.recoveryDone": "Dispositivo vinculado con tu código de recuperación.",
+  "league.shareCard": "Compartir tarjeta de resultado",
+  "league.shareTitle": "Tarjeta de resultado",
+  "league.shareLoading": "Creando tu tarjeta…",
+  "league.shareError": "No se pudo crear la tarjeta. Inténtalo de nuevo.",
+  "league.shareNotClosed": "La tarjeta solo está disponible cuando la liga ha terminado.",
+  "league.shareForbidden": "Solo los participantes pueden crear la tarjeta.",
+  "league.shareAction": "Compartir",
+  "league.saveImage": "Guardar imagen",
+  "league.shareSaved": "Imagen guardada.",
+  "league.shareNote": "PNG 1080×1920 · solo tu puesto, tu rentabilidad y el top 3.",
+  "common.retry": "Reintentar"
 }

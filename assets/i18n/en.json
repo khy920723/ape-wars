@@ -454,5 +454,16 @@
   "league.tmToday": "Virtual date: {date}",
   "new.historyError": "Could not fetch past closing prices, so the league was not created. Please try again.",
   "edit.historyError": "The period was changed, but past closing prices could not be updated. Please try again.",
-  "start.recoveryDone": "Device linked with your recovery code."
+  "start.recoveryDone": "Device linked with your recovery code.",
+  "league.shareCard": "Share result card",
+  "league.shareTitle": "Result share card",
+  "league.shareLoading": "Building your share card…",
+  "league.shareError": "Could not create the share card. Please try again.",
+  "league.shareNotClosed": "A share card is available only after the league is closed.",
+  "league.shareForbidden": "Only players in this league can create the card.",
+  "league.shareAction": "Share",
+  "league.saveImage": "Save image",
+  "league.shareSaved": "Image saved.",
+  "league.shareNote": "1080×1920 PNG · your rank, return, and the top 3 only.",
+  "common.retry": "Retry"
 }
