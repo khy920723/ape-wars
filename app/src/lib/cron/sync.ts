@@ -252,7 +252,16 @@ async function runManualDate(date: string): Promise<SyncResult> {
       if (skippedByBudget > 0) newsFailed += skippedByBudget;
       newsStep.saved = newsSaved;
       newsStep.failed = newsFailed;
-      parts.push(`뉴스 ${newsSaved}건 저장${newsFailed > 0 ? ` (실패·건너뜀 ${newsFailed}종목)` : ''}`);
+      // D-112: 그 날짜 뉴스가 이미 1건 이상 있고 이번에 추가된 행이 없으면 already_loaded로 표시한다
+      // (0건이면 위에서 전체 종목을 보완 수집한다).
+      if (newsSaved === 0 && (existingNews?.length ?? 0) > 0) {
+        newsStep.skipped = 'already_loaded';
+        parts.push(
+          `${date}: 뉴스는 이미 적재돼 있어요(추가 0건${newsFailed > 0 ? `, 0건 재확인 ${newsFailed}종목` : ''})`,
+        );
+      } else {
+        parts.push(`뉴스 ${newsSaved}건 저장${newsFailed > 0 ? ` (실패·건너뜀 ${newsFailed}종목)` : ''}`);
+      }
       }
     }
   } catch (e) {
@@ -577,11 +586,18 @@ async function runDaily(): Promise<SyncResult> {
     }
     newsSaved = newsRows.length;
     if (skippedByBudget > 0) newsFailed += skippedByBudget;
-    parts.push(
-      `뉴스 ${newsSaved}건 저장${newsFailed > 0 ? ` (실패·건너뜀 ${newsFailed}종목)` : ''}`,
-    );
     newsStep.saved = newsSaved;
     newsStep.failed = newsFailed;
+    if (newsSaved === 0 && (existingNews?.length ?? 0) > 0) {
+      newsStep.skipped = 'already_loaded';
+      parts.push(
+        `뉴스는 이미 적재돼 있어요(추가 0건${newsFailed > 0 ? `, 0건 재확인 ${newsFailed}종목` : ''})`,
+      );
+    } else {
+      parts.push(
+        `뉴스 ${newsSaved}건 저장${newsFailed > 0 ? ` (실패·건너뜀 ${newsFailed}종목)` : ''}`,
+      );
+    }
     }
   } catch (e) {
     newsFailed += 1;
