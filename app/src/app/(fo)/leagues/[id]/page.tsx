@@ -238,6 +238,46 @@ export default function LeagueDetailPage() {
     };
   }, [state.events, leagueId, currentUser.id, todayCardDay]);
 
+  // D-111: 결과 공유 카드 로더 — 조건부 조기 반환보다 위에서 훅 호출 순서를 고정한다(React #310 방지)
+  const loadShareCard = useCallback(async () => {
+    if (shareBusy) return;
+    setShareBusy(true);
+    setShareError(null);
+    try {
+      let token: string | null = null;
+      if (isLive) {
+        const { getSupabaseBrowserClient } = await import('@/lib/supabase/client');
+        const sb = getSupabaseBrowserClient();
+        const { data } = await sb.auth.getSession();
+        token = data.session?.access_token ?? null;
+      }
+      const res = await fetch(`/api/share/${encodeURIComponent(leagueId)}`, {
+        cache: 'no-store',
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      });
+      if (!res.ok) {
+        setShareError(
+          res.status === 409
+            ? t('league.shareNotClosed')
+            : res.status === 401 || res.status === 403
+              ? t('league.shareForbidden')
+              : t('league.shareError'),
+        );
+        return;
+      }
+      const blob = await res.blob();
+      if (shareUrlRef.current) URL.revokeObjectURL(shareUrlRef.current);
+      const url = URL.createObjectURL(blob);
+      shareUrlRef.current = url;
+      setShareBlob(blob);
+      setShareUrl(url);
+    } catch {
+      setShareError(t('league.shareError'));
+    } finally {
+      setShareBusy(false);
+    }
+  }, [isLive, leagueId, shareBusy, t]);
+
   if (!hydrated) {
     return <div className="pixel-panel p-8 text-center text-[#6B5A42]">···</div>;
   }
@@ -514,45 +554,6 @@ export default function LeagueDetailPage() {
     if (res.ok) showToast(t('league.closeDone'));
     else showToast(t(res.error === 'not_owner' ? 'edit.err.not_owner' : 'league.closedMsg'));
   };
-
-  const loadShareCard = useCallback(async () => {
-    if (shareBusy) return;
-    setShareBusy(true);
-    setShareError(null);
-    try {
-      let token: string | null = null;
-      if (isLive) {
-        const { getSupabaseBrowserClient } = await import('@/lib/supabase/client');
-        const sb = getSupabaseBrowserClient();
-        const { data } = await sb.auth.getSession();
-        token = data.session?.access_token ?? null;
-      }
-      const res = await fetch(`/api/share/${encodeURIComponent(leagueId)}`, {
-        cache: 'no-store',
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      });
-      if (!res.ok) {
-        setShareError(
-          res.status === 409
-            ? t('league.shareNotClosed')
-            : res.status === 401 || res.status === 403
-              ? t('league.shareForbidden')
-              : t('league.shareError'),
-        );
-        return;
-      }
-      const blob = await res.blob();
-      if (shareUrlRef.current) URL.revokeObjectURL(shareUrlRef.current);
-      const url = URL.createObjectURL(blob);
-      shareUrlRef.current = url;
-      setShareBlob(blob);
-      setShareUrl(url);
-    } catch {
-      setShareError(t('league.shareError'));
-    } finally {
-      setShareBusy(false);
-    }
-  }, [isLive, leagueId, shareBusy, t]);
 
   const openShare = () => {
     setShareOpen(true);
