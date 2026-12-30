@@ -246,16 +246,31 @@ export default function LeagueDetailPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, isLive, leagueId, league?.leagueType, league?.status, nowTick, getCardState, advanceTm]);
 
-  // D-117: 타임머신 하루 경계(00:00)에 advance_tm을 즉시 호출해 새 가상일을 바로 반영한다
+  // D-117·D-118: 타임머신 하루 경계(00:00)에 advance_tm을 즉시 호출하고, 새 가상일 카드·준비 상태를 바로 반영한다
   const handleTmDayEnd = useCallback(() => {
     if (!isLive) return;
-    void advanceTm(leagueId);
-  }, [advanceTm, isLive, leagueId]);
+    void (async () => {
+      await advanceTm(leagueId);
+      const st = await tmReadyStatus(leagueId);
+      if (st) {
+        if (st.seq != null && lastSeqRef.current !== null && st.seq !== lastSeqRef.current) {
+          setMyReady(false);
+        }
+        if (st.seq != null) lastSeqRef.current = st.seq;
+        setTmStatus(st);
+      }
+    })();
+  }, [advanceTm, isLive, leagueId, tmReadyStatus]);
 
   const ranking = useMemo(() => getRanking(leagueId), [getRanking, leagueId, state.members, state.orders, state.stocks, state.currentUserId]);  const me = ranking.find((r) => r.isMe);
   const theme = league ? getTheme(league.themeId) : undefined;
   const members = league ? getMembers(league.id) : [];
   const cardState = getCardState(leagueId);
+  // D-118: 카드 하루가 바뀌면 이전 날 선택 표시(selectedSlots)를 비운다
+  const cardDayForReset = cardState?.cardDay ?? '';
+  useEffect(() => {
+    setSelectedSlots([]);
+  }, [cardDayForReset]);
   const tmToday =
     league?.leagueType === 'time_machine' && league.status === 'active'
       ? cardState?.cardDay ?? Object.values(state.tmPriceMap?.[leagueId] ?? {})[0]?.baseDate ?? null
@@ -904,6 +919,31 @@ export default function LeagueDetailPage() {
                   const picked = slot.picked;
                   const code = slot.cardCode;
                   const selected = isLive && selectedSlots.includes(slot.slot);
+                  // D-118: 정산 상태 배지 — card_events.draw_id로 내 카드 슬롯과 매칭한다
+                  const settleEvent =
+                    slot.used && slot.drawId
+                      ? state.events
+                          .filter(
+                            (e) =>
+                              e.drawId === slot.drawId &&
+                              (e.kind === 'applied' ||
+                                e.kind === 'blocked' ||
+                                e.kind === 'expired'),
+                          )
+                          .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0]
+                      : undefined;
+                  const settleBlocked = slot.blockedByShield || settleEvent?.kind === 'blocked';
+                  const settleApplied = settleEvent?.kind === 'applied';
+                  const settleVoided = settleEvent?.kind === 'expired';
+                  const settleState = settleBlocked
+                    ? 'blocked'
+                    : code === 'shield' || code === 'peek'
+                      ? 'auto'
+                      : settleApplied
+                        ? 'applied'
+                        : settleVoided
+                          ? 'expired'
+                          : 'pending';
                   return (
                     <div key={slot.slot} className="flex flex-col items-center gap-1.5">
                       <button
@@ -974,19 +1014,30 @@ export default function LeagueDetailPage() {
                         {picked && slot.used && (
                           <span
                             className={`pixel-badge w-full justify-center text-center text-[9px] ${
-                              slot.blockedByShield
+                              settleState === 'blocked'
                                 ? 'pixel-badge-blue'
-                                : code === 'shield' || code === 'peek'
+                                : settleState === 'auto'
                                   ? 'pixel-badge-navy'
-                                  : 'pixel-badge-gold'
+                                  : settleState === 'applied'
+                                    ? 'pixel-badge-gold'
+                                    : settleState === 'expired'
+                                      ? 'pixel-badge-navy'
+                                      : 'pixel-badge-gold'
                             }`}
-                            title={t('league.cardPendingHint')}
+                            title={
+                              settleState === 'pending' ? t('league.cardPendingHint') : undefined
+                            }
+                            data-card-settle={settleState}
                           >
-                            {slot.blockedByShield
+                            {settleState === 'blocked'
                               ? t('overlay.blockedTitle')
-                              : code === 'shield' || code === 'peek'
+                              : settleState === 'auto'
                                 ? '✓'
-                                : `⏳ ${t('league.cardPending')}`}
+                                : settleState === 'applied'
+                                  ? t('league.cardApplied')
+                                  : settleState === 'expired'
+                                    ? t('league.cardVoid')
+                                    : `⏳ ${t('league.cardPending')}`}
                           </span>
                         )}
                       </div>

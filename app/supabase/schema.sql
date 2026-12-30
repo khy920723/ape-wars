@@ -3602,34 +3602,18 @@ begin
   values (v_l.id, v_seq::smallint, v_member.id, now())
   on conflict (league_id, seq, member_id) do update set member_ready_at = now();
 
+  -- D-118: need = 사람 + 봇 전체, ready = 봇(자동 준비) + 준비 완료 버튼을 누른 사람(tm_ready 행)
   select count(*) into v_need
     from league_members lm
-    join users u on u.id = lm.user_id
-   where lm.league_id = v_l.id and not u.is_bot;
+   where lm.league_id = v_l.id;
 
   select count(*) into v_ready
     from league_members lm
     join users u on u.id = lm.user_id
-    join tm_ready tr on tr.league_id = v_l.id and tr.seq = v_seq::smallint
-                     and tr.member_id = lm.id and tr.member_ready_at is not null
-   where lm.league_id = v_l.id and not u.is_bot
-     and not exists (
-       select 1 from card_draws d
-        where d.member_id = lm.id and d.draw_date = v_bas_dt
-          and d.picked_at is not null and d.used_at is null
-          and d.card_code not in ('shield', 'peek')
-     )
-     and (
-       exists (select 1 from orders o where o.member_id = lm.id and o.card_day = v_bas_dt)
-       or not exists (
-         select 1 from stocks s
-          where s.theme_id = v_l.theme_id and not s.is_suspended
-            and not exists (select 1 from league_excluded_stocks e
-                             where e.league_id = v_l.id and e.stock_id = s.id)
-            and exists (select 1 from stock_prices sp
-                         where sp.stock_id = s.id and sp.bas_dt = v_bas_dt)
-       )
-     );
+    left join tm_ready tr on tr.league_id = v_l.id and tr.seq = v_seq::smallint
+                        and tr.member_id = lm.id and tr.member_ready_at is not null
+   where lm.league_id = v_l.id
+     and (u.is_bot or tr.member_id is not null);
 
   v_all_done := (v_need > 0 and v_ready >= v_need);
 
@@ -3686,32 +3670,18 @@ begin
   v_seq := floor(extract(epoch from now() - v_l.started_at) / (v_l.tm_day_minutes * 60))::int + 1;
   select d.bas_dt into v_bas_dt from tm_days d where d.league_id = v_l.id and d.seq = v_seq::smallint;
 
+  -- D-118: need = 사람 + 봇 전체, ready = 봇(자동 준비) + 준비 완료 버튼을 누른 사람(tm_ready 행)
   select count(*) into v_need
-    from league_members lm join users u on u.id = lm.user_id
-   where lm.league_id = v_l.id and not u.is_bot;
+    from league_members lm
+   where lm.league_id = v_l.id;
 
   select count(*) into v_ready
     from league_members lm
     join users u on u.id = lm.user_id
-    join tm_ready tr on tr.league_id = v_l.id and tr.seq = v_seq::smallint and tr.member_id = lm.id
-   where lm.league_id = v_l.id and not u.is_bot and tr.member_ready_at is not null
-     and not exists (
-       select 1 from card_draws d
-        where d.member_id = lm.id and d.draw_date = v_bas_dt
-          and d.picked_at is not null and d.used_at is null
-          and d.card_code not in ('shield', 'peek')
-     )
-     and (
-       exists (select 1 from orders o where o.member_id = lm.id and o.card_day = v_bas_dt)
-       or not exists (
-         select 1 from stocks s
-          where s.theme_id = v_l.theme_id and not s.is_suspended
-            and not exists (select 1 from league_excluded_stocks e
-                             where e.league_id = v_l.id and e.stock_id = s.id)
-            and exists (select 1 from stock_prices sp
-                         where sp.stock_id = s.id and sp.bas_dt = v_bas_dt)
-       )
-     );
+    left join tm_ready tr on tr.league_id = v_l.id and tr.seq = v_seq::smallint
+                        and tr.member_id = lm.id and tr.member_ready_at is not null
+   where lm.league_id = v_l.id
+     and (u.is_bot or tr.member_id is not null);
 
   return jsonb_build_object(
     'active', (v_l.closed_at is null and v_seq between 1 and v_l.tm_trading_days),

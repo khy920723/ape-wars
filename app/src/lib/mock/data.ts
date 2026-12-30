@@ -195,6 +195,8 @@ export interface CardEvent {
   actorUserId?: string;
   targetUserId?: string;
   cardCode?: CardCode;
+  /** D-118: 카드 슬롯(card_draws.id)과 card_events.draw_id를 매칭해 정산 상태 배지를 구분한다 */
+  drawId?: string | null;
   message?: string;
   createdAt: string;
 }

@@ -363,7 +363,7 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
   }, []);
   const [liveError, setLiveError] = useState<string | null>(null);
   const sbRef = useRef<SupabaseClient | null>(null);
-  const ensuredRef = useRef<Set<string>>(new Set());
+  const ensuringRef = useRef<Set<string>>(new Set());
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -745,7 +745,7 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
         const info = dayInfo.get(ev.league_id);
         if (!info || info.startMs == null) continue;
         if (Date.parse(ev.created_at) < info.startMs) continue;
-        if (ev.kind !== 'applied' && ev.kind !== 'blocked' && ev.kind !== 'hit') continue;
+        if (ev.kind !== 'applied' && ev.kind !== 'blocked' && ev.kind !== 'hit' && ev.kind !== 'expired') continue;
         const payload = ev.payload ?? {};
         const code = mapCardCode(payload.card_code);
         const actorUserId = ev.actor_member_id ? memberToUser.get(ev.actor_member_id) : undefined;
@@ -758,6 +758,7 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
           actorUserId,
           targetUserId,
           cardCode: code,
+          drawId: ev.draw_id ?? undefined,
           createdAt: ev.created_at,
         });
         if (ev.kind === 'applied' && code) {
@@ -1132,18 +1133,43 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
     [state.orders, state.members, state.currentUserId],
   );
 
+  /**
+   * D-118: 가상일이 바뀌었으면 오늘 카드를 다시 배분한다.
+   * 상태를 다시 읽은 뒤 현재 가상일 기준일(tmPriceMap baseDate)과 내 cardState.cardDay가 다르면
+   * draw_cards를 다시 불러 새 가상일 카드 5장을 배분·표시한다(이전 날 카드 상태 교체).
+   */
+  const reloadAndRefreshCards = useCallback(
+    async (sb: SupabaseClient, leagueId: string) => {
+      await loadFromDb({ catalog: false });
+      try {
+        const st = stateRef.current;
+        const me = st.members.find((m) => m.leagueId === leagueId && m.userId === st.currentUserId);
+        const cur = st.cardStates.find((c) => c.leagueId === leagueId && c.memberId === me?.id);
+        const today = Object.values(st.tmPriceMap?.[leagueId] ?? {})[0]?.baseDate ?? null;
+        if (today && cur?.cardDay === today) return;
+        const { rows, error } = await db.rpcDrawCards(sb, leagueId);
+        if (!error && rows.length > 0) applyDrawRows(leagueId, rows);
+      } catch {
+        // 카드 재배분 실패는 다른 상태를 막지 않는다
+      }
+    },
+    [applyDrawRows, loadFromDb],
+  );
+
   /* ---------------- actions ---------------- */
   const ensureCards = useCallback(
     async (leagueId: string) => {
       if (!enabled) return;
-      if (ensuredRef.current.has(leagueId)) return;
-      ensuredRef.current.add(leagueId);
+      if (ensuringRef.current.has(leagueId)) return;
+      ensuringRef.current.add(leagueId);
       try {
         const sb = getSb();
         const { rows, error } = await db.rpcDrawCards(sb, leagueId);
         if (!error && rows.length > 0) applyDrawRows(leagueId, rows);
       } catch {
-        ensuredRef.current.delete(leagueId);
+        // 실패해도 페이지를 막지 않는다(다음 가상일·advanceTm에서 다시 시도)
+      } finally {
+        ensuringRef.current.delete(leagueId);
       }
     },
     [applyDrawRows, enabled, getSb],
@@ -1151,7 +1177,7 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
 
   const refreshLive = useCallback(async () => {
     if (!enabled) return;
-    ensuredRef.current.clear();
+    ensuringRef.current.clear();
     await loadFromDb({ catalog: true });
   }, [enabled, loadFromDb]);
 
@@ -1608,13 +1634,14 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
         const sb = getSb();
         const { error } = await db.rpcAdvanceTm(sb, leagueId);
         if (error) return { ok: false, error: 'not_configured' };
-        await loadFromDb({ catalog: false });
+        // D-118: 상태를 다시 읽고, 새 가상일이면 카드 5장을 다시 배분한다
+        await reloadAndRefreshCards(sb, leagueId);
         return { ok: true };
       } catch {
         return { ok: false, error: 'not_configured' };
       }
     },
-    [getSb, loadFromDb],
+    [getSb, reloadAndRefreshCards],
   );
 
 
@@ -1629,7 +1656,7 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
           if (error.code === 'err.db.not_in_league') return { ok: false, error: 'not_member' };
           return { ok: false, error: 'not_configured' };
         }
-        await loadFromDb({ catalog: false });
+        await reloadAndRefreshCards(sb, leagueId);
         return {
           ok: true,
           allDone: Boolean(data?.all_done),
@@ -1639,7 +1666,7 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
         return { ok: false, error: 'not_configured' };
       }
     },
-    [getSb, loadFromDb],
+    [getSb, reloadAndRefreshCards],
   );
 
   const tmReadyStatus = useCallback(
