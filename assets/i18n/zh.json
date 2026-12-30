@@ -30,7 +30,7 @@
   "common.days": "天",
   "notice.short": "使用虚拟资金的模拟投资游戏 · 非实时",
   "notice.terms": "条款·隐私说明",
-  "notice.source": "行情来源：金融委员会股票行情信息（公共数据）· 以 2026-12-28 收盘价为准",
+  "notice.source": "行情来源：金融委员会股票行情信息（公共数据）· 以 {date} 收盘价为准",
   "footer.adminExit": "管理员登录",
   "footer.previewLoading": "加载",
   "footer.previewError": "错误",

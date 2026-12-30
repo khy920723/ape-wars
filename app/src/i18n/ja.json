@@ -30,7 +30,7 @@
   "common.days": "日",
   "notice.short": "仮想資金で行う模擬投資ゲームです · リアルタイムではありません",
   "notice.terms": "規約・プライバシー案内",
-  "notice.source": "相場出典：金融委員会 株式相場情報（公共データ）· 2026-12-28 終値基準",
+  "notice.source": "相場出典：金融委員会 株式相場情報（公共データ）· {date} 終値基準",
   "footer.adminExit": "管理者ログイン",
   "footer.previewLoading": "ローディング",
   "footer.previewError": "エラー",

@@ -30,7 +30,7 @@
   "common.days": "days",
   "notice.short": "Mock investing game with virtual cash · Not real-time",
   "notice.terms": "Terms & Privacy",
-  "notice.source": "Price source: FSC Stock Price Information (public data) · Close of 2026-12-28",
+  "notice.source": "Price source: FSC Stock Price Information (public data) · Close of {date}",
   "footer.adminExit": "Admin login",
   "footer.previewLoading": "Loading",
   "footer.previewError": "Error",

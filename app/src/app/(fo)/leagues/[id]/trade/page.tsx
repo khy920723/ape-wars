@@ -321,7 +321,7 @@ export default function TradePage() {
             <StockChart stock={stock} />
             <div className="flex flex-wrap items-center justify-between gap-1 font-pixel text-[10px] text-[#6B5A42]">
               <span>{t('trade.priceNote')}</span>
-              <span>{t('notice.source')}</span>
+              <span>{t('notice.source', { date: stock.baseDate })}</span>
             </div>
           </div>
         </section>

@@ -30,7 +30,7 @@
   "common.days": "días",
   "notice.short": "Juego de inversión simulada con dinero virtual · No es en tiempo real",
   "notice.terms": "Términos y privacidad",
-  "notice.source": "Fuente: Información de precios de acciones de la FSC (datos públicos) · Cierre del 2026-12-28",
+  "notice.source": "Fuente: Información de precios de acciones de la FSC (datos públicos) · Cierre del {date}",
   "footer.adminExit": "Acceso de administrador",
   "footer.previewLoading": "Cargando",
   "footer.previewError": "Error",
