@@ -572,7 +572,23 @@ async function runDaily(): Promise<SyncResult> {
   }
   steps.news = newsStep;
 
-  /* ---------- 5) 일일 계정 지표 (전날 KST 수치 → daily_metrics, C6·§16) ---------- */
+  /* ---------- 5) 기간 끝난 리그 자동 마감 확정 저장 (D-110) ---------- */
+  const closeStep: StepResult = { ok: true, closed: 0, ids: [] as string[] };
+  try {
+    const { data: res, error: rpcErr } = await sb.rpc('close_expired_leagues', {});
+    if (rpcErr) throw new Error(rpcErr.message);
+    const r = (res ?? {}) as { closed?: number; ids?: string[] };
+    closeStep.closed = Number(r.closed ?? 0);
+    closeStep.ids = Array.isArray(r.ids) ? r.ids : [];
+    parts.push(`자동 마감 ${closeStep.closed}리그`);
+  } catch (e) {
+    closeStep.ok = false;
+    closeStep.error = errMessage(e);
+    parts.push(`자동 마감 실패: ${closeStep.error}`);
+  }
+  steps.autoClose = closeStep;
+
+  /* ---------- 6) 일일 계정 지표 (전날 KST 수치 → daily_metrics, C6·§16) ---------- */
   const yDay = kstDateOffsetIso(-1);
   const metricsStep: StepResult = {
     ok: true,
@@ -666,7 +682,7 @@ async function runDaily(): Promise<SyncResult> {
   }
   steps.dailyMetrics = metricsStep;
 
-  /* ---------- 6) 만료 정리 (purge_expired → 익명 auth 계정 삭제, D-071·D-072·§15) ---------- */
+  /* ---------- 7) 만료 정리 (purge_expired → 익명 auth 계정 삭제, D-071·D-072·§15) ---------- */
   const purgeStep: StepResult = {
     ok: true,
     leaguesDeleted: 0,
