@@ -882,13 +882,15 @@ export function useLiveBackend(enabled: boolean): MockContextValue | null {
     if (!enabled || !hydrated) return;
     if (prevPathRef.current === pathname) return;
     prevPathRef.current = pathname;
-    void loadFromDb({ catalog: false });
+    void loadFromDb({ catalog: false }).catch(() => undefined);
   }, [pathname, enabled, hydrated, loadFromDb]);
 
   useEffect(() => {
     if (!enabled) return undefined;
     const onVis = () => {
-      if (document.visibilityState === 'visible') void loadFromDb({ catalog: false });
+      if (document.visibilityState === 'visible') {
+        void loadFromDb({ catalog: false }).catch(() => undefined);
+      }
     };
     document.addEventListener('visibilitychange', onVis);
     return () => document.removeEventListener('visibilitychange', onVis);
