@@ -722,3 +722,49 @@ export async function fetchLeagueRanking(
     return null;
   }
 }
+
+export interface TmNewsResponse {
+  ok: boolean;
+  error?: string;
+  basDt: string;
+  seq: number;
+  currentBasDt?: string;
+  isCurrent?: boolean;
+  cached?: boolean;
+  tried?: number;
+  collected?: number;
+  zero?: number;
+  failed?: number;
+  news: Array<{
+    stock_id: string;
+    bas_dt: string;
+    rank: number;
+    title: string;
+    link: string;
+    pub_date: string | null;
+  }>;
+}
+
+/**
+ * D-116: 타임머신 리그 현재 가상일(또는 지정 date) 종목 뉴스 — 서버 라우트가 캐시를 확인하고
+ * 없는 종목만 구글 뉴스 RSS로 온디맨드 수집해 stock_news에 영구 저장한 뒤 돌려준다.
+ */
+export async function fetchTmNews(
+  leagueId: string,
+  accessToken: string | null,
+  date?: string | null,
+): Promise<TmNewsResponse | null> {
+  if (!accessToken) return null;
+  try {
+    const q = date ? `?date=${encodeURIComponent(date)}` : '';
+    const res = await fetch(`/api/leagues/${encodeURIComponent(leagueId)}/news${q}`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: 'no-store',
+    });
+    const json = (await res.json().catch(() => null)) as TmNewsResponse | null;
+    if (!res.ok || !json || !json.ok || !Array.isArray(json.news)) return null;
+    return json;
+  } catch {
+    return null;
+  }
+}

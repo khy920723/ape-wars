@@ -274,7 +274,7 @@
   "trade.newsTitle": "관련 뉴스 (상위 3개)",
   "trade.newsMock": "예시 뉴스",
   "trade.newsNone": "관련 뉴스가 없어요.",
-  "trade.tmNoNews": "타임머신 리그는 뉴스를 보여 주지 않아요.",
+  "trade.newsLoading": "뉴스를 불러오는 중···",
   "trade.effectTitle": "오늘 내게 걸린 효과",
   "trade.effect.order_block": "주문 봉쇄: 오늘 주문 1회만 가능",
   "trade.effect.stock_lock": "종목 잠금: {stock}",

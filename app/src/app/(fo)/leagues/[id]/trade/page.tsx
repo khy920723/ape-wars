@@ -9,7 +9,8 @@ import { Modal, useToast } from '@/components/ui';
 import { StockChart } from '@/components/StockChart';
 import { CardIcon, RobotAvatar } from '@/components/PixelSprite';
 import { CountUpWon, OrderBurst } from '@/components/Juice';
-import { MOCK_CARD_DAY } from '@/lib/mock/data';
+import { MOCK_CARD_DAY, type NewsItem } from '@/lib/mock/data';
+import { fetchTmNews } from '@/lib/supabase/db';
 
 export default function TradePage() {
   const params = useParams<{ id: string }>();
@@ -64,6 +65,67 @@ export default function TradePage() {
     setQty('1');
     setConfirmOpen(false);
   }, [selectedId, side]);
+
+  // D-116: 타임머신 리그 뉴스 — 현재 가상일 기준일(tmPriceMap baseDate)이 바뀔 때마다 온디맨드 API로 불러온다.
+  // 이미 stock_news에 있으면 즉시 반환되고, 없는 종목만 서버가 수집한다(매매 동작은 막지 않음).
+  const isTmLeague = league?.leagueType === 'time_machine';
+  const tmBaseDate =
+    isTmLeague && league?.status === 'active' ? stockList[0]?.baseDate ?? null : null;
+  const [tmNews, setTmNews] = useState<NewsItem[]>([]);
+  const [tmNewsDate, setTmNewsDate] = useState<string | null>(null);
+  const [tmNewsLoading, setTmNewsLoading] = useState(false);
+  useEffect(() => {
+    if (!isLive || !isTmLeague || !tmBaseDate) {
+      setTmNews([]);
+      setTmNewsDate(null);
+      setTmNewsLoading(false);
+      return undefined;
+    }
+    let cancelled = false;
+    setTmNewsLoading(true);
+    (async () => {
+      try {
+        const { getSupabaseBrowserClient } = await import('@/lib/supabase/client');
+        const sb = getSupabaseBrowserClient();
+        const { data } = await sb.auth.getSession();
+        const token = data.session?.access_token ?? null;
+        const res = await fetchTmNews(leagueId, token);
+        if (cancelled) return;
+        if (!res) {
+          setTmNews([]);
+          setTmNewsDate(tmBaseDate);
+          return;
+        }
+        setTmNewsDate(res.basDt);
+        setTmNews(
+          res.news.map((n) => {
+            const raw = n.title ?? '';
+            const idx = raw.lastIndexOf(' - ');
+            return {
+              id: `tmnews-${n.stock_id}-${n.rank}`,
+              stockId: n.stock_id,
+              rank: n.rank,
+              title: idx > 0 ? raw.slice(0, idx) : raw,
+              publisher: idx > 0 ? raw.slice(idx + 3) : '',
+              link: n.link,
+              pubDate: n.bas_dt,
+              baseDate: n.bas_dt,
+            };
+          }),
+        );
+      } catch {
+        if (!cancelled) {
+          setTmNews([]);
+          setTmNewsDate(tmBaseDate);
+        }
+      } finally {
+        if (!cancelled) setTmNewsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isLive, isTmLeague, leagueId, tmBaseDate]);
 
   if (!hydrated) {
     return <div className="pixel-panel p-8 text-center text-[#6B5A42]">···</div>;
@@ -143,6 +205,14 @@ export default function TradePage() {
     .filter((n) => n.stockId === stock.id && (!n.baseDate || n.baseDate === stock.baseDate))
     .sort((a, b) => a.rank - b.rank)
     .slice(0, 3);
+  // D-116: 타임머신 리그는 API가 돌려준 가상일 기준일 뉴스 중 선택 종목의 최신 3건을 보여 준다.
+  const displayNews = isTmLeague
+    ? tmNews
+        .filter((n) => n.stockId === stock.id && (!n.baseDate || !tmNewsDate || n.baseDate === tmNewsDate))
+        .sort((a, b) => a.rank - b.rank)
+        .slice(0, 3)
+    : news;
+  const newsDateBadge = isTmLeague ? tmNewsDate ?? tmBaseDate : isLive ? stock.baseDate : null;
 
   const delta = stock.price - stock.prevPrice;
 
@@ -513,20 +583,22 @@ export default function TradePage() {
             📰 {t('trade.newsTitle')}
           </h2>
           <span className="pixel-badge pixel-badge-cream">{stock.name}</span>
-          {isLive && stock.baseDate && (
-            <span className="pixel-badge pixel-badge-cream text-[10px]">{stock.baseDate}</span>
+          {isLive && newsDateBadge && (
+            <span className="pixel-badge pixel-badge-cream text-[10px]">{newsDateBadge}</span>
           )}
           <span className="pixel-badge pixel-badge-gold text-[10px]">
             {isLive ? t('data.live') : t('trade.newsMock')}
           </span>
         </div>
-        {league.leagueType === 'time_machine' ? (
-          <p className="text-sm text-[#5A4A35]">{t('trade.tmNoNews')}</p>
-        ) : news.length === 0 ? (
+        {isTmLeague && tmNewsLoading ? (
+          <p className="animate-pulse text-sm text-[#5A4A35]" aria-live="polite">
+            ··· {t('trade.newsLoading')}
+          </p>
+        ) : displayNews.length === 0 ? (
           <p className="text-sm text-[#5A4A35]">{t('trade.newsNone')}</p>
         ) : (
           <ul className="space-y-1.5">
-            {news.map((n) => (
+            {displayNews.map((n) => (
               <li key={n.id}>
                 <a
                   href={n.link}

@@ -274,7 +274,7 @@
   "trade.newsTitle": "Related news (top 3)",
   "trade.newsMock": "Sample news",
   "trade.newsNone": "No related news.",
-  "trade.tmNoNews": "Time machine leagues do not show news.",
+  "trade.newsLoading": "Loading news···",
   "trade.effectTitle": "Effects on me today",
   "trade.effect.order_block": "Order Block: only 1 order today",
   "trade.effect.stock_lock": "Stock Lock: {stock}",

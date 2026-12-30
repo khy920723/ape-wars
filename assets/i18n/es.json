@@ -274,7 +274,7 @@
   "trade.newsTitle": "Noticias relacionadas (top 3)",
   "trade.newsMock": "Noticias de ejemplo",
   "trade.newsNone": "No hay noticias relacionadas.",
-  "trade.tmNoNews": "Las ligas máquina del tiempo no muestran noticias.",
+  "trade.newsLoading": "Cargando noticias···",
   "trade.effectTitle": "Efectos sobre mí hoy",
   "trade.effect.order_block": "Bloqueo de órdenes: solo 1 orden hoy",
   "trade.effect.stock_lock": "Bloqueo de acción: {stock}",

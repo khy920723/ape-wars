@@ -274,7 +274,7 @@
   "trade.newsTitle": "相关新闻（前 3 条）",
   "trade.newsMock": "示例新闻",
   "trade.newsNone": "没有相关新闻。",
-  "trade.tmNoNews": "时光机联赛不显示新闻。",
+  "trade.newsLoading": "正在加载新闻···",
   "trade.effectTitle": "今天作用在我身上的效果",
   "trade.effect.order_block": "订单封锁：今天仅限 1 次下单",
   "trade.effect.stock_lock": "股票锁定：{stock}",

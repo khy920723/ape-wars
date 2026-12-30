@@ -274,7 +274,7 @@
   "trade.newsTitle": "関連ニュース（上位3件）",
   "trade.newsMock": "サンプルニュース",
   "trade.newsNone": "関連ニュースがありません。",
-  "trade.tmNoNews": "タイムマシンリーグではニュースを表示しません。",
+  "trade.newsLoading": "ニュースを読み込み中···",
   "trade.effectTitle": "今日自分にかかっている効果",
   "trade.effect.order_block": "注文封鎖：今日の注文は1回のみ",
   "trade.effect.stock_lock": "銘柄ロック：{stock}",
