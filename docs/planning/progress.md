@@ -24,10 +24,26 @@
 | 4~6 | ssot/08-ia.md, ssot/09-user-flow.md, ssot/10-wireframe.md, ssot/11-policy.md | 초안 |
 | 점검 | work/challenge-report.md | DEFEND(조건부 PASS) |
 
+## 최종 산출물(2027-01-01 20:31 확정 뒤 생성)
+
+| 산출물 | 위치 |
+|---|---|
+| 시트(기능 명세·유저 스토리·IA·정책 정의서) | output/개미대전_기획_시트.xlsx |
+| 리서치 요약 | Claude Doc https://claude.ai/artifact/9NQttRrye4T3TLavvKpXKZ |
+| 경쟁 분석 | Claude Doc https://claude.ai/artifact/W2V9LNCuYsNCpis8Wp6bsy |
+| 페르소나 | Claude Doc https://claude.ai/artifact/JassdgBumw1MW6BravuW9q |
+| 목표·지표 | Claude Doc https://claude.ai/artifact/LZxdWBvr8KALNJvPdhcgEq |
+| PRD | Claude Doc https://claude.ai/artifact/SuXffs29qhLMbrv71P4CP6 |
+| 유저 플로우 그림 | 페이지 https://claude.ai/artifact/9RMF5BvEUnR9m5bVE775NK |
+| 와이어프레임 디자인 페이지 | 미생성(사용자 결정 대기) |
+| 개발 채널 인계 문서 | handoff-to-dev.md |
+| 레포 반영 | khy920723/ape-wars 브랜치 claude/planning-ssot, docs/planning/ + D-119(main 미병합) |
+
 ## 다음 단계
 
-1. 사용자 확정 대기. 2027-01-01 10:49 사용자 요청으로 개발 정의(함수·파일·테이블 이름, API 주소, 상태 코드, UTC 시각, 요금제 이름)를 기획자가 읽는 말로 바꾸고 세부는 레포 docs/03·07~09 참조로 돌림(화면 주소는 유지). 다시 확정 요청함. 11:02 규칙 6번(기획·개발 경계) 확정 → SSOT에 적용(용어 사전·상태 목록, NFR, 담당 열, 개발 문서는 개발 채널 몫 참조). 충돌 7건·제안 목표치 5개 답 필요
-2. 확정 뒤: 시트(탭 4)·Claude Doc 생성, 개인정보 검사, 레포 반영(결정 로그에 기록)
+1. (완료) 확정됨 2027-01-01 20:31. 이하 이력: 2027-01-01 10:49 사용자 요청으로 개발 정의(함수·파일·테이블 이름, API 주소, 상태 코드, UTC 시각, 요금제 이름)를 기획자가 읽는 말로 바꾸고 세부는 레포 docs/03·07~09 참조로 돌림(화면 주소는 유지). 다시 확정 요청함. 11:02 규칙 6번(기획·개발 경계) 확정 → SSOT에 적용(용어 사전·상태 목록, NFR, 담당 열, 개발 문서는 개발 채널 몫 참조). 충돌 7건·제안 목표치 5개 답 필요
+2. (완료) 시트·Doc 5개·플로우 그림·인계 문서 생성, 개인정보 검사(실명·연락처 없음), 브랜치 푸시.
+3. 남은 일: main 병합 여부, 와이어프레임 디자인 페이지 생성 여부, 개발 채널 생기면 인계 문서 전달.
 
 ## 쓴 스킬
 
