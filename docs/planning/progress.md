@@ -37,7 +37,7 @@
 | 유저 플로우 그림 | 페이지 https://claude.ai/artifact/9RMF5BvEUnR9m5bVE775NK |
 | 와이어프레임 디자인 페이지 | 미생성(사용자 결정 대기) |
 | 개발 채널 인계 문서 | handoff-to-dev.md |
-| 레포 반영 | khy920723/ape-wars 브랜치 claude/planning-ssot, docs/planning/ + D-119, 2027-01-01 main 병합(f6b6e15); D-120 레포 정리(AGENTS.md 문서 지도, 인계 문서 docs/handoff 하나로); D-121 옛 01·02·교차 점검 삭제, 04·05·proposals는 빠진 내용 있어 유지(750e7dc); D-122 카드·봇 규칙 정책 정의서로(CD-13~18, BT-06~10) 옮기고 04·05 삭제, 균형 점검 research/(599d955); D-123 기획 제안 5개 proposals/로, 개발 1개 레포 docs/proposals(57e44e5) |
+| 레포 반영 | khy920723/ape-wars 브랜치 claude/planning-ssot, docs/planning/ + D-119, 2027-01-01 main 병합(f6b6e15); D-120 레포 정리(AGENTS.md 문서 지도, 인계 문서 docs/handoff 하나로); D-121 옛 01·02·교차 점검 삭제, 04·05·proposals는 빠진 내용 있어 유지(750e7dc); D-122 카드·봇 규칙 정책 정의서로(CD-13~18, BT-06~10) 옮기고 04·05 삭제, 균형 점검 research/(599d955); D-123 기획 제안 5개 proposals/로, 개발 1개 레포 docs/proposals(57e44e5); D-125 AGENTS.md 0-2절 브랜치 규칙(2027-01-02, 이후 기획 쪽은 planning 브랜치, main 병합은 사용자 확인 뒤) |
 
 ## 다음 단계
 
